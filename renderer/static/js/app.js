@@ -182,7 +182,7 @@ class App {
     this.refitAll();
     const titles = {
       found: 'Kasa yedeği bulundu', setup: 'Kasa şifresi oluşturun', new: 'Yeni kasa oluştur',
-      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasa kilitli',
+      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasanın kilidini aç',
     };
     const copy = {
       found: 'Belgeler’deki şifreli çalışma alanından devam edin veya yeni bir kasa oluşturun.',
@@ -194,11 +194,11 @@ class App {
         : 'Bulunan şifreli yedek korunacak. En az 12 karakterli bir şifre belirleyin.',
       restore: 'Yedek alınırken kullanılan kasa şifresini girin.',
       import: 'Dosyanın kasa şifresini girin.',
-      unlock: 'Çalışma alanını açmak için kasa şifrenizi girin.',
+      unlock: 'Oturumlarına erişmek için kasa şifreni gir.',
     };
     $('lockTitle').textContent = titles[mode];
     $('lockText').textContent = message || copy[mode];
-    $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı aç';
+    $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı Aç';
     $('vaultConfirmField').hidden = !create;
     $('configOpen').hidden = opening || mode === 'new';
     $('configCancel').hidden = !(opening || (!found && this.lockChoices));
@@ -226,6 +226,9 @@ class App {
 
   vaultFeedback(state) {
     $('lockCard').dataset.feedback = state;
+    $('vaultVisualStatus').querySelector('span').textContent = {
+      idle: 'Kasa kilitli', checking: 'Kasa doğrulanıyor', success: 'Kasa açıldı', error: 'Kasa açılamadı',
+    }[state];
     $('lockGlyph').setAttribute('href', state === 'success' ? '#i-check' : state === 'error' ? '#i-warning' : '#i-lock');
   }
 
