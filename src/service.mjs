@@ -86,7 +86,7 @@ export class LocalService {
     this.epoch++;
     this.session = null;
     this.discardTransfer();
-    this.githubOperation?.abort();
+    this.githubOperation?.controller.abort();
     if (!session) return;
     this.lockReason = reason;
     this.hooks.lock?.();
@@ -249,9 +249,9 @@ export class LocalService {
   githubStatus(token) {
     this.guardTransfer(token);
     const link = this.doc.githubBackup;
-    if (!link) return null;
-    const { login, repository, lastBackup } = link;
-    return { login, repository, lastBackup: lastBackup ?? null };
+    if (!link?.oauth) return null;
+    const { login, gistId, lastBackup } = link;
+    return { login, gistId: gistId ?? null, lastBackup: lastBackup ?? null };
   }
 
   githubSnapshot(token) {
@@ -264,58 +264,72 @@ export class LocalService {
     });
   }
 
-  async github(action, body, client, decodePhoto) {
+  async github(action, client, decodePhoto, showCode) {
     const token = this.acquire();
     if (action === 'status') return this.githubStatus(token);
+    if (action === 'cancel') {
+      if (this.githubOperation?.action === 'connect') this.githubOperation.controller.abort();
+      return null;
+    }
     requireValue(!this.githubOperation, 'Bir GitHub işlemi zaten sürüyor.', 409);
-    const operation = new AbortController();
-    this.githubOperation = operation;
-    const { signal } = operation;
+    const controller = new AbortController();
+    this.githubOperation = { action, controller };
+    const { signal } = controller;
     const guard = () => this.guardTransfer(token);
-    const context = 'github-backup-access/v1/' + token.id;
+    const context = 'github-gist-access/v1/' + token.id;
+    const sealAccess = (credentials) => sealText(token.key, context, JSON.stringify(credentials));
     const change = (apply, event) => this.run(async () => {
       guard();
+      signal.throwIfAborted();
       const draft = structuredClone(this.doc);
       apply(draft);
-      await this.save(draft, { beforeCommit: guard });
+      await this.save(draft, { beforeCommit: () => { guard(); signal.throwIfAborted(); } });
       await this.store.audit(event);
       guard();
     });
     try {
       if (action === 'connect') {
-        const access = typeof body.access === 'string' ? body.access.trim() : '';
-        const repository = typeof body.repository === 'string' ? body.repository.trim() : '';
-        const target = await client.connect(access, repository, signal);
+        const { login, accountId, credentials } = await client.connect(signal, showCode);
         let avatar;
-        try { avatar = decodePhoto(await client.avatar(target.accountId, signal)); }
+        try { avatar = decodePhoto(await client.avatar(accountId, signal)); }
         catch { guard(); }
         await change((draft) => {
-          const previous = draft.githubBackup;
-          const lastBackup = previous?.repositoryId === target.repositoryId ? previous.lastBackup : null;
-          draft.githubBackup = { ...target, lastBackup, sealedAccess: sealText(token.key, context, access) };
+          const previous = draft.githubBackup?.oauth && draft.githubBackup.accountId === accountId ? draft.githubBackup : {};
+          draft.githubBackup = { ...previous, oauth: true, login, accountId, sealedAccess: sealAccess(credentials) };
           if (avatar) draft.profile.avatar = avatar;
         }, 'github.connected');
         return { link: this.githubStatus(token), avatar: this.profile.avatar, avatarUnavailable: !avatar };
       }
       const target = this.doc.githubBackup;
-      requireValue(target, 'Önce GitHub’a bağlanın.', 409);
-      if (action === 'disconnect') {
+      if (action === 'disconnect' && target) {
         await change((draft) => { delete draft.githubBackup; }, 'github.disconnected');
         return null;
       }
+      requireValue(target?.oauth === true, 'Önce GitHub’a bağlanın.', 409);
       if (action === 'avatar') {
         const photo = decodePhoto(await client.avatar(target.accountId, signal));
         return { avatar: await this.setAvatar(token, photo) };
       }
-      if (action === 'backup') {
-        const access = openText(token.key, context, target.sealedAccess);
-        const name = await client.upload(target, access, () => this.githubSnapshot(token), signal, guard);
-        await change((draft) => { draft.githubBackup.lastBackup = isoNow(); }, 'github.backup_saved');
-        return { name, link: this.githubStatus(token) };
+      requireValue(action === 'backup' || action === 'download', 'GitHub işlemi bulunamadı.', 404);
+      const previous = JSON.parse(openText(token.key, context, target.sealedAccess));
+      const credentials = await client.refresh(previous, signal);
+      if (credentials !== previous) {
+        await change((draft) => { draft.githubBackup.sealedAccess = sealAccess(credentials); }, 'github.access_refreshed');
       }
-      throw new UserError(404, 'GitHub işlemi bulunamadı.');
+      if (action === 'download') {
+        const bytes = await client.download(target, credentials.access, signal);
+        guard();
+        return bytes;
+      }
+      const bytes = await this.githubSnapshot(token);
+      const { name, gistId } = await client.upload(target, credentials.access, bytes, signal, guard);
+      await change((draft) => {
+        Object.assign(draft.githubBackup, { gistId, lastBackup: isoNow() });
+      }, 'github.backup_saved');
+      return { name, link: this.githubStatus(token) };
     } catch (error) {
       guard();
+      if (action === 'connect' && signal.aborted) return null;
       throw error;
     } finally { this.githubOperation = null; }
   }

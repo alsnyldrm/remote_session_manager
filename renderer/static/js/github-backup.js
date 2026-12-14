@@ -1,7 +1,7 @@
 import { external, unwrap } from './api.js';
 import { el, openDialog, toast } from './ui.js';
 
-const invoke = (action, body) => unwrap(window.desktop.githubBackup(action, body));
+const invoke = (action) => unwrap(window.desktop.githubBackup(action));
 const button = (label, action, primary = false) => el('button',
   { class: primary ? 'btn primary' : 'btn', type: 'button', onclick: action }, label);
 
@@ -20,64 +20,68 @@ export function githubBackupPanel(setAvatar) {
 
   function paint() {
     if (!link) {
-      account.textContent = 'Ayarları ve kayıtlı şifreleri özel GitHub deponuza şifreli olarak yedekleyin.';
+      account.textContent = 'Ayarları ve kayıtlı şifreleri GitHub hesabınızda kasa şifresiyle koruyarak yedekleyin.';
       controls.replaceChildren(button('GitHub’a bağlan', connect, true));
       return;
     }
     const last = link.lastBackup ? new Intl.DateTimeFormat('tr-TR', {
       dateStyle: 'short', timeStyle: 'short',
-    }).format(new Date(link.lastBackup)) : 'Henüz yedek alınmadı';
-    account.textContent = link.login + '/' + link.repository + ' · ' + last;
-    controls.replaceChildren(button('Şimdi yedekle', () => run('backup', 'Şifreli yedek gönderiliyor…'), true),
-      button('Depoyu aç', () => open('https://github.com/' + encodeURIComponent(link.login) + '/' + encodeURIComponent(link.repository))),
+    }).format(new Date(link.lastBackup)) : 'Bu cihazdan henüz yedek alınmadı';
+    account.textContent = link.login + ' · ' + last;
+    controls.replaceChildren(...[button('Şimdi yedekle', confirmBackup, true),
+      button('Son yedeği indir…', () => run('download', 'Şifreli yedek indiriliyor…')),
+      link.gistId ? button('GitHub yedeğini aç', () => external('https://gist.github.com/' + encodeURIComponent(link.gistId))
+        .catch((error) => toast(error.message, 'err'))) : null,
       button('GitHub resmini kullan', () => run('avatar', 'GitHub profil resmi alınıyor…')),
       button('Bağlantıyı yenile', connect),
-      button('Bağlantıyı kes', () => run('disconnect', 'GitHub bağlantısı kaldırılıyor…')));
+      button('Bağlantıyı kes', () => run('disconnect', 'GitHub bağlantısı kaldırılıyor…'))].filter(Boolean));
   }
 
-  function open(url) { return external(url).catch((error) => toast(error.message, 'err')); }
+  function confirmBackup() {
+    openDialog({
+      title: 'GitHub’a şifreli yedek gönder',
+      body: el('p', {}, 'Kasa şifrenizle korunan yedek, GitHub hesabınızda liste dışı bir Gist olarak saklanır. Bağlantıyı bilenler şifreli dosyayı indirebilir.'),
+      buttons: [{ label: 'İptal' }, { label: 'Yedeği gönder', primary: true, onClick: () => {
+        void run('backup', 'Şifreli yedek gönderiliyor…');
+      } }],
+    });
+  }
 
   function connect() {
-    const repository = el('input', {
-      class: 'field-input', id: 'github-repository-name', maxlength: 100, value: link?.repository ?? '',
-      autocomplete: 'off', spellcheck: 'false', autofocus: true,
+    for (const control of controls.children) control.disabled = true;
+    message('');
+    const note = el('p', { role: 'status' }, 'GitHub bağlantısı başlatılıyor…');
+    const code = el('strong', { 'aria-label': 'Tek kullanımlık GitHub kodu' });
+    const actions = el('div', { class: 'list-toolbar', hidden: true }, code,
+      button('Kodu kopyala', async () => {
+        try { await invoke('copy-code'); toast('GitHub kodu kopyalandı.', 'ok'); }
+        catch (error) { toast(error.message, 'err'); }
+      }),
+      button('GitHub’ı aç', () => invoke('open-device').catch((error) => toast(error.message, 'err'))));
+    let pending = true;
+    const removeListener = window.desktop.onGitHubDevice(({ code: value }) => {
+      note.textContent = 'GitHub’da giriş yapın ve bu tek kullanımlık kodu onaylayın. Uygulama bağlantıyı kendisi tamamlayacak.';
+      code.textContent = value;
+      actions.hidden = false;
     });
-    const access = el('input', {
-      class: 'field-input', id: 'github-backup-access', maxlength: 512,
-      type: 'password', autocomplete: 'off', spellcheck: 'false',
+    const dialog = openDialog({
+      title: 'GitHub’a bağlan', body: el('div', {}, note, actions),
+      buttons: [{ label: 'İptal' }],
+      onClose: () => {
+        removeListener();
+        code.textContent = '';
+        if (pending) void invoke('cancel').catch(() => {});
+      },
     });
-    const note = el('p', { role: 'status', class: 'hint' });
-    const body = el('div', {},
-      el('p', { class: 'hint' }, 'Kendi hesabınızda README ile başlatılmış özel bir depo seçin. Anahtarı yalnız bu depoya yetkilendirin ve Contents iznini Read and write olarak ayarlayın.'),
-      el('div', { class: 'list-toolbar' },
-        button('GitHub’da depo oluştur', () => open('https://github.com/new')),
-        button('GitHub’da erişim anahtarı oluştur', () => open('https://github.com/settings/personal-access-tokens/new'))),
-      el('div', { class: 'form-grid' },
-        el('label', { for: repository.id }, 'Özel depo adı'), repository,
-        el('label', { for: access.id }, 'İnce ayarlı erişim anahtarı'), access),
-      note);
-    let busy = false;
-    openDialog({
-      title: 'GitHub’a bağlan', width: 600, body, beforeClose: () => !busy,
-      onClose: () => { access.value = ''; },
-      buttons: [{ label: 'İptal' }, {
-        label: 'Bağlan', primary: true, onClick: async () => {
-          busy = repository.disabled = access.disabled = true;
-          note.textContent = 'GitHub hesabı doğrulanıyor…';
-          try {
-            const pending = invoke('connect', { repository: repository.value, access: access.value });
-            access.value = '';
-            const result = await pending;
-            link = result.link;
-            setAvatar(result.avatar);
-            paint();
-            message(result.avatarUnavailable ? 'GitHub bağlandı. Profil resmi alınamadı, daha sonra tekrar deneyebilirsiniz.' : 'GitHub bağlandı.');
-          } catch (error) {
-            note.textContent = error.message;
-            return false;
-          } finally { busy = repository.disabled = access.disabled = false; }
-        },
-      }],
+    invoke('connect').then((result) => {
+      if (!result) return;
+      link = result.link;
+      setAvatar(result.avatar);
+      message(result.avatarUnavailable ? 'GitHub bağlandı. Profil resmi daha sonra yeniden alınabilir.' : 'GitHub bağlandı.');
+    }).catch((error) => message(error.message)).finally(() => {
+      pending = false;
+      dialog.close(true);
+      paint();
     });
   }
 
@@ -91,10 +95,12 @@ export function githubBackupPanel(setAvatar) {
         message('GitHub profil resmi uygulandı.');
       } else if (action === 'backup') {
         link = result.link;
-        message(result.name + ' GitHub’a kaydedildi.');
+        message('Şifreli kasa yedeği GitHub’a kaydedildi.');
+      } else if (action === 'download') {
+        message(result ? result.name + ' kaydedildi. Kilit ekranındaki Şifreli dosya aç seçeneğiyle geri yükleyebilirsiniz.' : '');
       } else {
         link = null;
-        message('GitHub bağlantısı kaldırıldı. Depodaki yedek dosyası duruyor.');
+        message('GitHub bağlantısı kaldırıldı. Yedekler hesabınızda duruyor.');
       }
     } catch (error) { message(error.message); }
     finally { paint(); }

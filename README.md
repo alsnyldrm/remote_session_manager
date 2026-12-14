@@ -114,10 +114,9 @@ Oturum kayıtları `recordings` klasöründe ayrı şifreli dosyalardır. Bunlar
 
 ### GitHub’a şifreli yedek
 
-1. GitHub’da kendi hesabınızda README ile başlatılmış **özel** bir depo oluşturun. Yalnızca bu depoyu seçen ince ayarlı bir kişisel erişim anahtarı oluşturup **Contents → Read and write** iznini verin.
-2. **Profil → GitHub’a bağlan** üzerinden depo adını ve anahtarı girin. GitHub profil resmi otomatik uygulanır. **Resmi değiştir…**, hazır portreler veya **GitHub resmini kullan** ile istediğiniz resmi seçebilirsiniz.
-3. **Şimdi yedekle** düğmesi, varsayılan dala şifreli `workspace.rsmcfg` dosyasını yazar. Kayıtlı uygulama ayarları, profil resmi, klasörler, bağlantılar, kimlik bilgileri ve parolalar kapsamdadır. GitHub erişim anahtarı, oturum kayıtları ve yerel günlükler hariçtir.
-4. Geri yüklemek için özel depodaki dosyayı indirin ve kilit ekranından **Şifreli dosya aç…** ile açın. Yedek oluşturulduğunda kullanılan kasa şifresini girin. Kasa şifresi değişirse önceki GitHub sürümleri önceki şifreyle açılır. Yeni şifreyle bir yedek oluşturmak için **Şimdi yedekle** düğmesini tekrar kullanın.
+1. **Profil → GitHub’a bağlan** düğmesi GitHub’ı tarayıcıda açar. GitHub’a giriş yapın, uygulamada görünen tek kullanımlık kodu girin ve Gist iznini onaylayın. Uygulama onayı algıladığında profil resmini alır. **Resmi değiştir…**, hazır portreler ve **GitHub resmini kullan** seçenekleriyle istediğiniz görseli seçebilirsiniz.
+2. **Şimdi yedekle**, kasa şifresiyle korunan ayarları, bağlantıları, klasörleri, profil resmini ve kaydedilmiş parolaları hesabınızda yeni bir liste dışı Gist olarak saklar. Gist bağlantısını bilen kişiler şifreli dosyaya erişebilir. GitHub yetkilendirme bilgileri, oturum kayıtları ve yerel günlükler yedeğe girmez.
+3. **Son yedeği indir…** ile hesabınızdaki son tamamlanmış yedeği `workspace.rsmcfg` olarak kaydedin. Kilit ekranından **Şifreli dosya aç…** ile dosyayı açın ve yedeğin alındığı tarihteki kasa şifresini girin. Önceki sürümlerde özel depoya kaydedilmiş yedekler GitHub’dan doğrudan indirilebilir.
 
 ## Derleme ve deneme
 

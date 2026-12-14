@@ -12,7 +12,7 @@ import { clearInterruptedRecordings, deleteRecording, playback } from './recordi
 import { localEndpoints, viewPeer } from './peer.mjs';
 import { RdpSessions } from './rdp.mjs';
 import { readPhoto, validatePhoto } from './profile-photo.mjs';
-import { GitHubBackup } from './github-backup.mjs';
+import { DEVICE_URL, GitHubBackup } from './github-backup.mjs';
 import { requireValue, UserError } from './errors.mjs';
 import { Updates } from './updates.mjs';
 import { windowsUpdateProtector } from './update-access.mjs';
@@ -50,6 +50,7 @@ let updateJob = null;
 let lastUpdateCheck = 0;
 let updateNeedsUnlock = false;
 let photoDialog = false;
+let githubDeviceCode = null;
 let transferBusy = false;
 let closing = false;
 let exitAllowed = false;
@@ -153,7 +154,7 @@ function registerHandlers() {
   });
   handle('rsm:media', (action, body = {}) => media(action, object(body)));
   handle('rsm:photo', updatePhoto);
-  handle('rsm:github-backup', (action, body = {}) => service.github(action, object(body), githubBackup, normalizePhoto));
+  handle('rsm:github-backup', githubCommand);
   handle('rsm:transfer', (action, body = {}) => transfer(action, object(body)));
   handle('rsm:exit', () => { void requestExit(); return true; });
   ipcMain.on('rsm:activity', (event) => { if (checkSender(event)) service.touch(); });
@@ -268,6 +269,49 @@ async function transfer(action, body) {
     }
     throw new UserError(404, 'Aktarım işlemi bulunamadı.');
   } finally { transferBusy = false; }
+}
+
+async function githubCommand(action) {
+  const token = service.acquire();
+  if (action === 'copy-code' || action === 'open-device') {
+    requireValue(githubDeviceCode && service.githubOperation?.action === 'connect'
+      && !service.githubOperation.controller.signal.aborted, 'GitHub bağlantı kodu artık geçerli değil.', 409);
+    if (action === 'copy-code') clipboard.writeText(githubDeviceCode);
+    else await shell.openExternal(DEVICE_URL);
+    return null;
+  }
+  if (action === 'connect') {
+    try {
+      const result = await service.github(action, githubBackup, normalizePhoto, async (code) => {
+        service.guardTransfer(token);
+        githubDeviceCode = code;
+        publish('rsm:github-device', { code });
+        try { await shell.openExternal(DEVICE_URL); }
+        catch { /* The same address can be opened again from the dialog. */ }
+      });
+      if (result && !closing && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      return result;
+    } finally {
+      if (service.githubOperation?.action !== 'connect') githubDeviceCode = null;
+    }
+  }
+  if (action === 'download') {
+    const file = await dialog.showSaveDialog(mainWindow, {
+      title: 'GitHub kasa yedeğini kaydet', defaultPath: 'workspace.rsmcfg',
+      filters: [{ name: 'Şifreli kasa yedeği', extensions: ['rsmcfg'] }], properties: ['showOverwriteConfirmation'],
+    });
+    if (file.canceled) return null;
+    requireValue(path.extname(file.filePath).toLowerCase() === '.rsmcfg', 'Dosya uzantısı .rsmcfg olmalı.');
+    service.guardTransfer(token);
+    const bytes = await service.github(action, githubBackup, normalizePhoto);
+    await service.store.writeExport(file.filePath, bytes, () => service.guardTransfer(token));
+    void service.store.audit('github.backup_downloaded');
+    return { name: path.basename(file.filePath) };
+  }
+  return service.github(action, githubBackup, normalizePhoto);
 }
 
 function normalizePhoto(bytes) {
