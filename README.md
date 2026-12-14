@@ -4,7 +4,7 @@ Remote Session Manager, WebRDP çalışma alanını Windows x64'e taşıyan bağ
 
 ## Kurulum
 
-Windows 10 veya 11 x64 üzerinde `Remote-Session-Manager-1.4.20-win-x64.exe` dosyasını çalıştırın. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin veya kilit ekranından **Şifreli dosya aç…** seçeneğini kullanın. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
+Windows 10 veya 11 x64 üzerinde [en güncel GitHub sürümünden](https://github.com/alsnyldrm/remote_session_manager/releases/latest) `Remote-Session-Manager-<sürüm>-win-x64.exe` dosyasını indirip çalıştırın. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin veya kilit ekranından **Şifreli dosya aç…** seçeneğini kullanın. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
 
 Kurucu hedef klasörde bir Remote Session Manager kurulumu bulduğunda sağ üstte **Güncellenecek**, dosyalar yenilenirken **Güncelleniyor**, tamamlandıktan sonra **Güncellendi** gösterir. Aynı sürüm yeniden kurulurken de bu durum gösterilir.
 
