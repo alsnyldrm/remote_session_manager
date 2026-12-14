@@ -134,12 +134,44 @@
 </div>
 
 <div class="lock-screen" id="lockScreen">
+  <div class="vault-scene" aria-hidden="true">
+    <div class="vault-stage vault-stage--terminal">
+      <div class="vault-preview vault-terminal">
+        <div class="vault-preview-bar"><i></i><i></i><i></i><span>Terminal</span></div>
+        <div class="vault-terminal-content">
+          <span class="vault-terminal-prompt"><b>~</b> rsm session status</span>
+          <span class="vault-terminal-output">● &nbsp; Yerel kasa hazır</span>
+          <span class="vault-terminal-output">↳ &nbsp; Bağlantılar korumalı</span>
+          <span class="vault-terminal-output">↳ &nbsp; Oturum bekleniyor</span>
+          <span class="vault-terminal-input"><b>~</b> <span>rsm session open</span><i></i></span>
+        </div>
+      </div>
+    </div>
+    <div class="vault-stage vault-stage--rdp">
+      <div class="vault-preview vault-rdp">
+        <div class="vault-preview-bar"><i></i><i></i><i></i><span>Uzak masaüstü</span></div>
+        <div class="vault-rdp-desktop">
+          <div class="vault-rdp-sidebar"><i></i><i></i><i></i></div>
+          <div class="vault-rdp-window">
+            <div><i></i><i></i></div>
+            <span></span><span></span><span></span>
+          </div>
+          <div class="vault-rdp-dock"><i></i><i></i><i></i><i></i></div>
+          <i class="vault-rdp-cursor"></i>
+        </div>
+      </div>
+    </div>
+  </div>
   <section class="lock-card" id="lockCard" aria-labelledby="lockTitle" aria-describedby="lockText">
     <div class="lock-emblem" id="lockEmblem" aria-hidden="true">
       <svg class="ico"><use id="lockGlyph" href="#i-lock"/></svg>
     </div>
     <h2 id="lockTitle">Kasa</h2>
     <p id="lockText">Çalışma alanı açılıyor…</p>
+    <div class="vault-choices" id="vaultChoices" hidden>
+      <button class="btn primary wide" type="button" id="vaultContinue">Yedekten devam et</button>
+      <button class="btn wide" type="button" id="vaultNew">Yeni kasa oluştur</button>
+    </div>
     <form id="vaultForm" autocomplete="off" hidden novalidate>
       <label class="vault-field" for="vaultPassword">Kasa şifresi
         <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
@@ -152,7 +184,7 @@
     </form>
     <div class="lock-links">
       <button class="linkbtn" type="button" id="configOpen">Şifreli dosya aç…</button>
-      <button class="linkbtn" type="button" id="configCancel" hidden>Vazgeç</button>
+      <button class="linkbtn" type="button" id="configCancel" hidden>Geri dön</button>
       <button class="linkbtn" type="button" id="lockForgot" hidden>Kasa şifremi unuttum</button>
     </div>
   </section>

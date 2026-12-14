@@ -7,4 +7,6 @@ native/out/
 *.log
 .env*
 
+/google.json
+/client_secret*.json
 /PROMPT.md

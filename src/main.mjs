@@ -3,7 +3,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powe
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FileStore } from './store.mjs';
@@ -12,13 +12,11 @@ import { clearInterruptedRecordings, deleteRecording, playback } from './recordi
 import { localEndpoints, viewPeer } from './peer.mjs';
 import { RdpSessions } from './rdp.mjs';
 import { readPhoto, validatePhoto } from './profile-photo.mjs';
-import { DEVICE_URL, GitHubBackup } from './github-backup.mjs';
 import { requireValue, UserError } from './errors.mjs';
 import { Updates } from './updates.mjs';
 import { windowsUpdateProtector } from './update-access.mjs';
 
 const HOME = 'rsm://desktop';
-const githubBackup = new GitHubBackup();
 const UPDATE_INTERVAL = 60 * 60 * 1000;
 let updateReadToken = process.env.RSM_UPDATE_READ_TOKEN;
 delete process.env.RSM_UPDATE_READ_TOKEN;
@@ -50,7 +48,6 @@ let updateJob = null;
 let lastUpdateCheck = 0;
 let updateNeedsUnlock = false;
 let photoDialog = false;
-let githubDeviceCode = null;
 let transferBusy = false;
 let closing = false;
 let exitAllowed = false;
@@ -125,7 +122,7 @@ function object(input) {
 function registerHandlers() {
   handle('rsm:request', async (method, url, body) => {
     const result = await service.request(method, url, body);
-    if (method === 'POST' && ['/api/vault/setup', '/api/vault/unlock', '/api/vault/import'].includes(url)) {
+    if (method === 'POST' && ['/api/vault/setup', '/api/vault/new', '/api/vault/unlock', '/api/vault/restore', '/api/vault/import'].includes(url)) {
       void Promise.resolve(updateJob).catch(() => {}).then(() => {
         if (updateNeedsUnlock) void checkForUpdates();
       });
@@ -154,7 +151,6 @@ function registerHandlers() {
   });
   handle('rsm:media', (action, body = {}) => media(action, object(body)));
   handle('rsm:photo', updatePhoto);
-  handle('rsm:github-backup', githubCommand);
   handle('rsm:transfer', (action, body = {}) => transfer(action, object(body)));
   handle('rsm:exit', () => { void requestExit(); return true; });
   ipcMain.on('rsm:activity', (event) => { if (checkSender(event)) service.touch(); });
@@ -271,49 +267,6 @@ async function transfer(action, body) {
   } finally { transferBusy = false; }
 }
 
-async function githubCommand(action) {
-  const token = service.acquire();
-  if (action === 'copy-code' || action === 'open-device') {
-    requireValue(githubDeviceCode && service.githubOperation?.action === 'connect'
-      && !service.githubOperation.controller.signal.aborted, 'GitHub bağlantı kodu artık geçerli değil.', 409);
-    if (action === 'copy-code') clipboard.writeText(githubDeviceCode);
-    else await shell.openExternal(DEVICE_URL);
-    return null;
-  }
-  if (action === 'connect') {
-    try {
-      const result = await service.github(action, githubBackup, normalizePhoto, async (code) => {
-        service.guardTransfer(token);
-        githubDeviceCode = code;
-        publish('rsm:github-device', { code });
-        try { await shell.openExternal(DEVICE_URL); }
-        catch { /* The same address can be opened again from the dialog. */ }
-      });
-      if (result && !closing && mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.show();
-        mainWindow.focus();
-      }
-      return result;
-    } finally {
-      if (service.githubOperation?.action !== 'connect') githubDeviceCode = null;
-    }
-  }
-  if (action === 'download') {
-    const file = await dialog.showSaveDialog(mainWindow, {
-      title: 'GitHub kasa yedeğini kaydet', defaultPath: 'workspace.rsmcfg',
-      filters: [{ name: 'Şifreli kasa yedeği', extensions: ['rsmcfg'] }], properties: ['showOverwriteConfirmation'],
-    });
-    if (file.canceled) return null;
-    requireValue(path.extname(file.filePath).toLowerCase() === '.rsmcfg', 'Dosya uzantısı .rsmcfg olmalı.');
-    service.guardTransfer(token);
-    const bytes = await service.github(action, githubBackup, normalizePhoto);
-    await service.store.writeExport(file.filePath, bytes, () => service.guardTransfer(token));
-    void service.store.audit('github.backup_downloaded');
-    return { name: path.basename(file.filePath) };
-  }
-  return service.github(action, githubBackup, normalizePhoto);
-}
-
 function normalizePhoto(bytes) {
   const image = nativeImage.createFromBuffer(validatePhoto(bytes));
   requireValue(!image.isEmpty(), 'Geçerli bir PNG veya JPEG resmi seçin.');
@@ -422,11 +375,12 @@ async function openWindow() {
   });
   rdp = new RdpSessions(service, mainWindow, dialog, runtimeDirectory, (event) => publish('rsm:rdp-event', event),
     (bitmap, size) => nativeImage.createFromBitmap(bitmap, size), clipboard);
+  const logsDirectory = path.join(service.store.directory, 'logs');
   terminals = new TerminalSessions(service, {send:event=>publish('rsm:terminal-event',event),dialogs:{
     open:async(title,extensions)=>{const r=await dialog.showOpenDialog(mainWindow,{title,filters:[{name:'Şifreli terminal kaydı',extensions}],properties:['openFile']});return r.canceled?null:r.filePaths[0];},
-    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'Şifreli terminal kayıtları için klasör seç',properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
+    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'Şifreli terminal kayıtları için klasör seç',defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
     openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'SFTP ile yüklenecek dosyaları seç',properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
-    save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:'Dosyayı kaydet',defaultPath,filters:extensions.length?[{name:'Şifreli terminal kaydı',extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
+    save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:'Dosyayı kaydet',defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:'Şifreli terminal kaydı',extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
     confirm:async(message)=>(await dialog.showMessageBox(mainWindow,{type:'question',message,buttons:['İptal','Üzerine yaz'],defaultId:0,cancelId:0,noLink:true})).response===1,
   }});
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -493,9 +447,10 @@ async function shutdown() {
 
 async function start() {
   requireValue(!app.isPackaged || (process.platform === 'win32' && process.arch === 'x64'), 'Bu paket Windows x64 için hazırlanmıştır.');
-  const directory = path.join(app.getPath('userData'), 'secure');
+  const directory = path.join(app.getPath('documents'), 'Remote Session Manager');
   runtimeDirectory = path.join(directory, 'recordings');
-  const files = await FileStore.initialize(directory);
+  const files = await FileStore.initialize(directory, path.join(app.getPath('userData'), 'secure'));
+  await mkdir(path.join(directory, 'logs'), { mode: 0o700, recursive: true });
   await clearInterruptedRecordings(runtimeDirectory);
   const updateHelper = app.isPackaged
     ? path.join(process.resourcesPath, 'update', 'RsmUpdate.exe')

@@ -4,7 +4,7 @@ Remote Session Manager, WebRDP çalışma alanını Windows x64'e taşıyan bağ
 
 ## Kurulum
 
-Windows 10 veya 11 x64 üzerinde [en güncel Windows x64 kurucusunu](https://alsnyldrm.github.io/remote_session_manager/) indirip çalıştırın. İndirilen dosyanın adı `Remote-Session-Manager-<sürüm>-win-x64.exe` biçimindedir. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin veya kilit ekranından **Şifreli dosya aç…** seçeneğini kullanın. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
+Windows 10 veya 11 x64 üzerinde [en güncel Windows x64 kurucusunu](https://alsnyldrm.github.io/remote_session_manager/) indirip çalıştırın. İndirilen dosyanın adı `Remote-Session-Manager-<sürüm>-win-x64.exe` biçimindedir. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin. Belgeler’de mevcut kasa bulunursa **Yedekten devam et** veya **Yeni kasa oluştur** seçenekleri görünür. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
 
 Kurucu hedef klasörde bir Remote Session Manager kurulumu bulduğunda sağ üstte **Güncellenecek**, dosyalar yenilenirken **Güncelleniyor**, tamamlandıktan sonra **Güncellendi** gösterir. Aynı sürüm yeniden kurulurken de bu durum gösterilir.
 
@@ -96,7 +96,16 @@ Web Shell'in ayrıntılı özellik karşılaştırması, aktarım adımları ve 
 
 ## Dosyalar ve kasa
 
-Yerel kasa Windows'ta `%APPDATA%\Remote Session Manager\secure\workspace.rsmcfg` yolundadır. **Dosya → Kasa aktarım aracı… → Konumu aç** gerçek dosya konumunu gösterir.
+Windows’ta **Belgeler → Remote Session Manager** klasörü kullanılır. Windows’un yönlendirdiği Belgeler konumu geçerlidir. **Dosya → Kasa aktarım aracı… → Konumu aç** gerçek kasa dosyasını gösterir.
+
+| Dosya veya klasör | İçerik |
+| --- | --- |
+| `workspace.rsmcfg` | Kasa anahtarı, uygulama ayarları, bağlantılar, parolalar ve profil resmi. Kasa şifresiyle şifrelenir. |
+| `workspace-backup-*.rsmcfg` | Yeni kasa oluştururken, mevcut kasayı değiştirirken veya sıfırlarken saklanan şifreli arşivler. |
+| `audit.log` ve `audit.log.1` | Sır içermeyen yerel denetim günlüğü ve döndürülmüş kopyası. |
+| `logs` ve `recordings` | Kullanıcı onayıyla oluşturulan şifreli terminal ve uzak masaüstü kayıtları. Terminal kayıtlarında farklı bir konum seçilebilir. |
+
+Önceki sürümün `%APPDATA%\Remote Session Manager\secure` klasöründeki uygulama verileri ilk açılışta Belgeler’e kopyalanır. Belgeler’deki mevcut kasa korunur. Yeni kurulumda **Yedekten devam et** seçeneği aynı kasa şifresiyle mevcut kasayı açar. Etkin kasa dosyası yoksa en son yerel şifreli arşiv sunulur. **Yeni kasa oluştur** mevcut kasayı arşivler. Programı kaldırmak Belgeler’deki kasa dosyalarını silmez.
 
 | Dışa aktarım biçimi | İçerik |
 | --- | --- |
@@ -108,15 +117,7 @@ Yerel kasa Windows'ta `%APPDATA%\Remote Session Manager\secure\workspace.rsmcfg`
 
 `.rsmcfg`, Remote Session Manager’ın şifreli dosya biçimidir. Argon2id, kasa şifresi ve rastgele tuzdan dosya anahtarı türetir. XSalsa20-Poly1305, ChaCha20-Poly1305 ve AES-256-GCM ayrı anahtar ve taze nonce ile uygulanır. Kayıtlı RDP parolaları, dosyanın içindeki kasa anahtarıyla alan bazında ayrıca şifrelenir. Seçmeli aktarım dosyası için yeni tuz ve ayrı kasa anahtarı üretilir.
 
-Oturum kayıtları `recordings` klasöründe ayrı şifreli dosyalardır. Bunları taşımak için tam kasa yedeği alın ve `recordings` klasörünü hedefteki `secure` klasörüne kopyalayın. `audit.log` aynı konumda sırsız bir olay günlüğüdür. Kasa şifresi unutulduğunda sıfırlama mevcut şifreli dosyayı arşivler ve yeni bir boş kasa oluşturmanıza izin verir.
-
-Önceki sürümlerin `workspace.rsm` ve `device.rsm` dosyaları Windows anahtar deposuna bağlıdır. 1.2.0 ve sonraki sürümler bu dosyaları yerinde korur. Eski biçimi açmak için onu oluşturan sürüm ve Windows anahtarı gerekir. Elinizdeki bağlantı CSV'sini yeni kasaya da aktarabilirsiniz.
-
-### GitHub’a şifreli yedek
-
-1. **Profil → GitHub’a bağlan** düğmesi GitHub’ı tarayıcıda açar. GitHub’a giriş yapın, uygulamada görünen tek kullanımlık kodu girin ve Gist iznini onaylayın. Uygulama onayı algıladığında profil resmini alır. **Resmi değiştir…**, hazır portreler ve **GitHub resmini kullan** seçenekleriyle istediğiniz görseli seçebilirsiniz.
-2. **Şimdi yedekle**, kasa şifresiyle korunan ayarları, bağlantıları, klasörleri, profil resmini ve kaydedilmiş parolaları hesabınızda yeni bir liste dışı Gist olarak saklar. Gist bağlantısını bilen kişiler şifreli dosyaya erişebilir. GitHub yetkilendirme bilgileri, oturum kayıtları ve yerel günlükler yedeğe girmez.
-3. **Son yedeği indir…** ile hesabınızdaki son tamamlanmış yedeği `workspace.rsmcfg` olarak kaydedin. Kilit ekranından **Şifreli dosya aç…** ile dosyayı açın ve yedeğin alındığı tarihteki kasa şifresini girin. Önceki sürümlerde özel depoya kaydedilmiş yedekler GitHub’dan doğrudan indirilebilir.
+Başka bir bilgisayara taşımak için Belgeler’deki **Remote Session Manager** klasörünü kopyalayın. Yalnızca bağlantıları ve ayarları taşımak için `.rsmcfg` dosyası yeterlidir. Eski `workspace.rsm` ve `device.rsm` dosyaları için dosyaları oluşturan sürüm ve ilgili Windows anahtarı gerekir.
 
 ## Derleme ve deneme
 

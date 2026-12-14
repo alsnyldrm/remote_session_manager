@@ -1,7 +1,6 @@
 
 import { emit, state, post, put, savePrefs, unwrap } from './api.js';
 import { el, icon, openDialog, toast } from './ui.js';
-import { githubBackupPanel } from './github-backup.js';
 import { PALETTE_STYLES, paletteChrome } from './palette-data.js';
 import { UI_FONTS, availablePalettes, applyPersonalization } from './personalization.js';
 
@@ -27,8 +26,7 @@ function settingsWindow({ title, icon: ic, pages, initial, save, onClose }) {
   dialog.el.classList.add('options-dialog');
 }
 
-function profilePicture(app) {
-  const lockView = app.lockView;
+function profilePicture(setAvatar) {
   const picture = el('div', { class: 'profile-photo', 'aria-hidden': 'true' });
   const choose = el('button', { class: 'btn', type: 'button', onclick: () => change('choose') }, icon('upload'), 'Resim ekle…');
   const remove = el('button', { class: 'btn', type: 'button', onclick: () => change('remove') }, 'Resmi kaldır');
@@ -41,14 +39,9 @@ function profilePicture(app) {
     choose.disabled = remove.disabled = true;
     try {
       const result = await unwrap(window.desktop.photo(action));
-      if (result) setAvatar(result.avatar);
+      if (result) { setAvatar(result.avatar); paint(); }
     } catch (error) { toast(error.message, 'err'); }
     finally { choose.disabled = remove.disabled = false; }
-  }
-  function setAvatar(avatar) {
-    if (app.lockView !== lockView) return;
-    app.setAvatar(avatar);
-    paint();
   }
   const presets = el('div', { class: 'avatar-presets', 'aria-label': 'Hazır profil resimleri' });
   fetch('/static/data/avatars.json').then((r) => r.json()).then(({ characters }) => {
@@ -60,10 +53,12 @@ function profilePicture(app) {
     el('div', { class: 'profile-identity' }, picture, el('div', {},
       el('p', { class: 'hint' }, 'PNG veya JPEG · En fazla 10 MB'),
       el('div', { class: 'list-toolbar' }, choose, remove))),
-    el('p', { class: 'hint' }, 'Yerel hazır portreler'), presets, githubBackupPanel(setAvatar));
+    el('p', { class: 'hint' }, 'Yerel hazır portreler'), presets);
 }
 
 export function profileDialog(app) {
+  const lockView = app.lockView;
+  const setAvatar = (avatar) => { if (app.lockView === lockView) app.setAvatar(avatar); };
   const draft = { ...state.prefs };
   const preview = () => applyPersonalization(draft);
   const theme = el('div', { class: 'seg' }, ...[['dark', 'Koyu', 'moon'], ['light', 'Açık', 'sun']].map(([value, name, ic]) =>
@@ -88,10 +83,11 @@ export function profileDialog(app) {
   const font = el('select', { class: 'field-input', 'aria-label': 'Arayüz yazı tipi' }, ...UI_FONTS.map((f) =>
     el('option', { value: f, selected: (draft.ui_font || 'Urbanist') === f }, f)));
   font.addEventListener('change', () => { draft.ui_font = font.value; preview(); });
+  const picture = profilePicture(setAvatar);
   settingsWindow({
     title: 'Profil', icon: 'user', initial: 'picture',
     pages: {
-      picture: { title: 'Profil resmi', icon: 'user', node: profilePicture(app) },
+      picture: { title: 'Profil resmi', icon: 'user', node: picture },
       appearance: { title: 'Görünüm', icon: 'palette', node: el('div', { class: 'form-grid' },
         el('label', {}, 'Tema'), theme, el('label', {}, 'Renk paleti'),
         palettes.length ? groups : el('p', { class: 'hint' }, 'Varsayılan profil paleti etkin.'),

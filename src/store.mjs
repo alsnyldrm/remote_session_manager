@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { appendFile, copyFile, mkdir, open as openFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, open as openFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkVaultPassword, configPasswordKey, open, seal } from './crypto.mjs';
@@ -10,6 +10,12 @@ const CONTEXT = 'portable-workspace/v1';
 export const CONFIG_SALT_BYTES = 32;
 const HEADER_BYTES = FORMAT.length + CONFIG_SALT_BYTES;
 const MAX_AUDIT = 1024 * 1024;
+const WORKSPACE = 'workspace.rsmcfg';
+const OWNER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const ARCHIVE = /^workspace-backup-(?:(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z)-)?[0-9a-f-]{36}\.rsmcfg$/;
+const RECORDING = /^[0-9a-f-]{36}\.rsmrec(?:\.meta)?$/;
+const MIGRATION = '.documents-migration-v1';
+const MIGRATION_PENDING = '.documents-migration-v1.pending';
 const LOCK_REASONS = new Set(['manual', 'timeout', 'screen', 'suspend', 'process', 'exit', 'vault_reset']);
 export const MAX_CONFIG_BYTES = 64 * 1024 * 1024;
 
@@ -51,24 +57,101 @@ export function encodeConfig(doc, fileKey, salt, key, transfer) {
   } finally { bytes.fill(0); }
 }
 
+async function fileExists(file) {
+  try { return (await stat(file)).isFile(); }
+  catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function directoryEntries(directory) {
+  try { return await readdir(directory, { withFileTypes: true }); }
+  catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+async function copyOnce(source, destination) {
+  try { await copyFile(source, destination, constants.COPYFILE_EXCL); }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+}
+
+async function latestArchive(directory) {
+  const candidates = [];
+  for (const entry of await directoryEntries(directory)) {
+    const match = ARCHIVE.exec(entry.name);
+    if (!entry.isFile() || !match) continue;
+    const file = path.join(directory, entry.name);
+    const info = await stat(file).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (!info || info.size < HEADER_BYTES + 100 || info.size > MAX_CONFIG_BYTES) continue;
+    const timestamp = match[1] && Date.parse(match[1].replace(/T(\d{2})-(\d{2})-/, 'T$1:$2:'));
+    candidates.push({ file, date: Number.isFinite(timestamp) ? timestamp : info.mtimeMs });
+  }
+  candidates.sort((a, b) => b.date - a.date || b.file.localeCompare(a.file));
+  return candidates[0]?.file ?? null;
+}
+
+async function migrateDocuments(previous, directory) {
+  const marker = path.join(directory, MIGRATION);
+  if (await fileExists(marker)) return;
+  const pending = path.join(directory, MIGRATION_PENDING);
+  if (!await fileExists(path.join(directory, WORKSPACE)) && (await fileExists(pending) || !await latestArchive(directory))) {
+    await atomicWrite(pending, '1\n');
+    const allowed = new Set(['workspace.rsm', 'device.rsm', 'audit.log', 'audit.log.1']);
+    const entries = await directoryEntries(previous);
+    for (const entry of entries) {
+      if (entry.isFile() && (allowed.has(entry.name) || ARCHIVE.test(entry.name))) {
+        await copyOnce(path.join(previous, entry.name), path.join(directory, entry.name));
+      }
+    }
+    const recordings = path.join(previous, 'recordings');
+    for (const owner of await directoryEntries(recordings)) {
+      if (!owner.isDirectory() || !OWNER.test(owner.name)) continue;
+      const target = path.join(directory, 'recordings', owner.name);
+      await mkdir(target, { mode: 0o700, recursive: true });
+      for (const entry of await directoryEntries(path.join(recordings, owner.name))) {
+        if (entry.isFile() && RECORDING.test(entry.name)) {
+          await copyOnce(path.join(recordings, owner.name, entry.name), path.join(target, entry.name));
+        }
+      }
+    }
+    // Publish the active vault only after the companion files are available in Documents.
+    if (entries.some((entry) => entry.isFile() && entry.name === WORKSPACE)) {
+      await copyOnce(path.join(previous, WORKSPACE), path.join(directory, WORKSPACE));
+    }
+  }
+  await atomicWrite(marker, '1\n');
+  await rm(pending, { force: true });
+}
+
 export class FileStore {
-  constructor(directory, hasWorkspace, hasLegacy) {
+  constructor(directory, hasWorkspace, hasLegacy, recovery) {
     this.directory = directory;
     this.hasWorkspace = hasWorkspace;
     this.hasLegacy = hasLegacy;
+    this.recovery = recovery;
     this.auditQueue = Promise.resolve();
     this.auditPath = path.join(directory, 'audit.log');
-    this.workspace = path.join(directory, 'workspace.rsmcfg');
+    this.workspace = path.join(directory, WORKSPACE);
   }
 
-  static async initialize(directory) {
+  static async initialize(directory, previousDirectory) {
     await mkdir(directory, { mode: 0o700, recursive: true });
-    const exists = (name) => stat(path.join(directory, name)).then(() => true, (error) => {
-      if (error.code === 'ENOENT') return false;
-      throw error;
-    });
-    const [hasWorkspace, hasLegacy] = await Promise.all([exists('workspace.rsmcfg'), exists('workspace.rsm')]);
-    return new FileStore(directory, hasWorkspace, hasLegacy);
+    if (previousDirectory && path.resolve(previousDirectory) !== path.resolve(directory)) {
+      await migrateDocuments(previousDirectory, directory);
+    }
+    const [hasWorkspace, hasLegacy, recovery] = await Promise.all([
+      fileExists(path.join(directory, WORKSPACE)), fileExists(path.join(directory, 'workspace.rsm')),
+      latestArchive(directory),
+    ]);
+    return new FileStore(directory, hasWorkspace, hasLegacy, recovery);
   }
 
   readConfig() { return readBounded(this.workspace, MAX_CONFIG_BYTES); }
@@ -100,10 +183,18 @@ export class FileStore {
     } finally { clear?.fill(0); }
   }
 
-  backupPath() { return path.join(this.directory, 'workspace-backup-' + randomUUID() + '.rsmcfg'); }
+  backupPath() {
+    const stamp = new Date().toISOString().replaceAll(':', '-');
+    return path.join(this.directory, 'workspace-backup-' + stamp + '-' + randomUUID() + '.rsmcfg');
+  }
 
   async importConfig(bytes, beforeCommit) {
-    if (this.hasWorkspace) await copyFile(this.workspace, this.backupPath(), constants.COPYFILE_EXCL);
+    beforeCommit?.();
+    if (this.hasWorkspace) {
+      const archive = this.backupPath();
+      await copyFile(this.workspace, archive, constants.COPYFILE_EXCL);
+      this.recovery = archive;
+    }
     await atomicWrite(this.workspace, bytes, beforeCommit);
     this.hasWorkspace = true;
   }
@@ -118,7 +209,9 @@ export class FileStore {
   }
 
   async archive() {
-    await rename(this.workspace, this.backupPath());
+    const archive = this.backupPath();
+    await rename(this.workspace, archive);
+    this.recovery = archive;
     this.hasWorkspace = false;
   }
 

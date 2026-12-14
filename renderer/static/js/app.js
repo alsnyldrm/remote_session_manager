@@ -72,7 +72,9 @@ class App {
     applyPersonalization();
     $('vaultForm').addEventListener('submit', (event) => { event.preventDefault(); void this.submitVault(); });
     $('configOpen').addEventListener('click', () => this.chooseConfig());
-    $('configCancel').addEventListener('click', () => this.showLock(this.modeOf(this.vaultStatus)));
+    $('configCancel').addEventListener('click', () => this.showLock(this.lockChoices ? 'found' : this.modeOf(this.vaultStatus)));
+    $('vaultContinue').addEventListener('click', () => this.showLock(this.vaultStatus.has_vault ? 'unlock' : 'restore'));
+    $('vaultNew').addEventListener('click', () => this.showLock('new'));
     $('lockForgot').addEventListener('click', () => this.forgotPassword());
     $('vaultForm').addEventListener('input', () => this.vaultInput());
     this.version = st.version;
@@ -83,7 +85,10 @@ class App {
     if (st.unlocked) {
       await this.start();
       this.revealWorkspace();
-    } else this.showLock(this.modeOf(st), VAULT_LOCK_MESSAGES[st.lock_reason]);
+    } else {
+      this.lockChoices = st.has_vault || st.has_local_backup;
+      this.showLock(this.lockChoices ? 'found' : 'setup', this.lockChoices ? null : VAULT_LOCK_MESSAGES[st.lock_reason]);
+    }
   }
 
   async start() {
@@ -140,7 +145,7 @@ class App {
 
   modalOpen() { return hasOpenDialog() || !$('lockScreen').hidden || !!document.querySelector('.menu'); }
 
-  modeOf(status) { return status.has_vault ? 'unlock' : 'setup'; }
+  modeOf(status) { return status.has_vault ? 'unlock' : status.has_local_backup ? 'found' : 'setup'; }
 
   setAvatar(avatar) {
     state.avatar = avatar;
@@ -169,34 +174,49 @@ class App {
     state.tree = { folders: [], connections: [] };
     if (this.started) { this.renderTree(); this.renderCredentials(); this.renderWelcome(); }
     $('lockScreen').hidden = false;
-    $('vaultForm').hidden = false;
+    const found = mode === 'found';
+    const create = mode === 'setup' || mode === 'new';
+    const opening = mode === 'import' || mode === 'restore';
+    $('vaultForm').hidden = found;
+    $('vaultChoices').hidden = !found;
     this.refitAll();
-    const create = mode === 'setup';
-    const importing = mode === 'import';
-    $('lockTitle').textContent = create ? 'Kasa şifresi oluşturun' : importing ? 'Şifreli çalışma alanı aç' : 'Kasa kilitli';
-    $('lockText').textContent = message || (create
-      ? this.vaultStatus?.legacy_workspace
-        ? 'Eski, bu bilgisayara bağlı kasa dosyaları korundu. Yeni kasa oluşturabilir veya taşınabilir dosya açabilirsiniz.'
-        : 'Bağlantı kasanız için en az 12 karakterli bir şifre belirleyin.'
-      : 'Çalışma alanını açmak için kasa şifrenizi girin.');
+    const titles = {
+      found: 'Kasa yedeği bulundu', setup: 'Kasa şifresi oluşturun', new: 'Yeni kasa oluştur',
+      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasa kilitli',
+    };
+    const copy = {
+      found: 'Belgeler’deki şifreli çalışma alanından devam edin veya yeni bir kasa oluşturun.',
+      setup: this.vaultStatus?.legacy_workspace
+        ? 'Eski kasa dosyalarının şifreli yedeği korundu. Yeni bir kasa oluşturabilir veya taşınabilir dosya açabilirsiniz.'
+        : 'Bağlantı kasanız için en az 12 karakterli bir şifre belirleyin.',
+      new: this.vaultStatus?.has_vault
+        ? 'Mevcut kasa şifreli olarak arşivlenecek. En az 12 karakterli yeni bir şifre belirleyin.'
+        : 'Bulunan şifreli yedek korunacak. En az 12 karakterli bir şifre belirleyin.',
+      restore: 'Yedek alınırken kullanılan kasa şifresini girin.',
+      import: 'Dosyanın kasa şifresini girin.',
+      unlock: 'Çalışma alanını açmak için kasa şifrenizi girin.',
+    };
+    $('lockTitle').textContent = titles[mode];
+    $('lockText').textContent = message || copy[mode];
     $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı aç';
     $('vaultConfirmField').hidden = !create;
-    $('configOpen').hidden = importing;
-    $('configCancel').hidden = !importing;
-    $('lockForgot').hidden = create || importing;
+    $('configOpen').hidden = opening || mode === 'new';
+    $('configCancel').hidden = !(opening || (!found && this.lockChoices));
+    $('lockForgot').hidden = mode !== 'unlock';
     $('lockError').textContent = this.vaultStatus?.password_locked_until
       ? 'Çok fazla hatalı deneme yapıldı. Tekrar denemeden önce bekleyin.' : '';
     this.vaultFeedback('idle');
     this.clearVaultForm();
     this.busyVault(false);
     this.renderVaultTimer();
-    $('vaultPassword').focus();
+    $(found ? 'vaultContinue' : 'vaultPassword').focus();
   }
 
   busyVault(busy) {
     this.lockBusy = busy;
     for (const control of $('vaultForm').elements) control.disabled = busy;
     $('lockForgot').disabled = $('configOpen').disabled = $('configCancel').disabled = busy;
+    $('vaultContinue').disabled = $('vaultNew').disabled = busy;
     $('vaultForm').setAttribute('aria-busy', String(busy));
   }
 
@@ -225,6 +245,7 @@ class App {
     $('lockScreen').hidden = true;
     $('app').inert = false;
     this.lockMode = null;
+    this.lockChoices = false;
     this.refreshPalette();
     void this.refreshVaultClock();
     this.refitAll();
@@ -239,7 +260,7 @@ class App {
     const view = this.lockView;
     const file = await pickFile('.rsmcfg');
     if (!file || this.lockView !== view) return;
-    if (file.size > 64 * 1024 * 1024) { $('lockError').textContent = 'Çalışma alanı en fazla 64 MB olabilir.'; return; }
+    if (file.size > 64 * 1024 * 1024) { toast('Çalışma alanı en fazla 64 MB olabilir.', 'err'); return; }
     if (this.vaultStatus?.has_vault && !await confirmDialog(
       'Dosya açıldığında mevcut şifreli kasanız yedeklenir.', { title: 'Çalışma alanını değiştir', okLabel: 'Devam et', parent: $('lockScreen') },
     )) return;
@@ -252,6 +273,8 @@ class App {
     if (this.lockBusy) return;
     const view = this.lockView;
     const mode = this.lockMode;
+    if (!mode || mode === 'found') return;
+    const create = mode === 'setup' || mode === 'new';
     const password = $('vaultPassword').value;
     const confirm = $('vaultConfirm').value;
     this.busyVault(true);
@@ -259,15 +282,15 @@ class App {
     this.vaultFeedback('checking');
     try {
       if (!password) throw new Error('Kasa şifresini girin.');
-      if (mode === 'setup' && password.trim().length < 12) throw new Error('Kasa şifresi en az 12 karakter olmalıdır.');
-      if (mode === 'setup' && password !== confirm) throw new Error('Kasa şifreleri eşleşmiyor.');
+      if (create && password.trim().length < 12) throw new Error('Kasa şifresi en az 12 karakter olmalıdır.');
+      if (create && password !== confirm) throw new Error('Kasa şifreleri eşleşmiyor.');
       this.clearVaultForm();
       const body = mode === 'import'
         ? { password, confirm: true, bytes: new Uint8Array(await this.configFile.arrayBuffer()) }
-        : { password };
+        : { password, ...(mode === 'new' && { confirm: true }) };
       await post('/api/vault/' + mode, body);
       if (this.lockView !== view) return;
-      if (mode === 'import') {
+      if (['import', 'new', 'restore'].includes(mode)) {
         this.closeAll(true);
         this.sel.clear();
       }
@@ -313,6 +336,7 @@ class App {
       await post('/api/vault/reset', { confirm: v.confirm });
       this.closeAll(true);
       this.vaultStatus = await get('/api/vault/status');
+      this.lockChoices = false;
       this.showLock('setup');
     } catch (e) { toast(e.message, 'err'); }
   }
@@ -344,7 +368,7 @@ class App {
         const status = await get('/api/vault/status');
         if (this.lockView !== view || this.lockMode !== mode) return;
         sync(status);
-        if (!status.unlocked && this.lockMode !== 'import' && this.modeOf(status) !== this.lockMode) {
+        if (!status.unlocked && (!mode || (mode === 'unlock' && !status.has_vault))) {
           this.showLock(this.modeOf(status), VAULT_LOCK_MESSAGES[status.lock_reason]);
         }
         this.renderVaultTimer();

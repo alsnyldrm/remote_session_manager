@@ -239,3 +239,73 @@ test('eski kasa dosyaları korunur ve geçersiz içe aktarma mevcut kasayı değ
   service.lock('manual');
   await store.auditQueue;
 });
+
+test('Belgeler kasasına geçiş şifreleri ve denetim günlüğünü korur, yeni kurulum eski kasayı açar', async (t) => {
+  const base = await temp(t);
+  const previous = await FileStore.initialize(path.join(base, 'AppData', 'secure'));
+  const password = 'Belgeler geçişi örnek şifresi';
+  const oldService = new LocalService(previous, 'test');
+  await oldService.request('POST', '/api/vault/setup', { password });
+  const connection = await oldService.request('POST', '/api/connections', {
+    name: 'Belgeler bağlantısı', host: 'belgeler.example.test', password: 'Örnek cihaz parolası',
+  });
+  const oldId = oldService.profile.id;
+  await oldService.request('PUT', '/api/profile/preferences', { prefs: { theme: 'light' } });
+  const draft = structuredClone(oldService.doc);
+  draft.githubBackup = { sealedAccess: 'eski yetkilendirme kaydı' };
+  await oldService.save(draft);
+  oldService.lock('manual');
+  await previous.auditQueue;
+  const original = await previous.readConfig();
+  const originalAudit = await readFile(previous.auditPath);
+  const folder = path.join(base, 'Documents', 'Remote Session Manager');
+  const documents = await FileStore.initialize(folder, previous.directory);
+  assert.equal(documents.hasWorkspace, true);
+  assert.deepEqual(await documents.readConfig(), original);
+  assert.deepEqual(await readFile(documents.auditPath), originalAudit);
+
+  const service = new LocalService(documents, 'test');
+  await service.request('POST', '/api/vault/unlock', { password });
+  assert.equal(service.profile.id, oldId);
+  assert.equal(service.profile.prefs.theme, 'light');
+  assert.equal(service.connection(service.acquire(), connection.id, true).credentials.password, 'Örnek cihaz parolası');
+  assert.equal(service.doc.githubBackup, undefined);
+  assert.deepEqual(await previous.readConfig(), original);
+
+  const before = await documents.readConfig();
+  service.lock('manual');
+  await assert.rejects(service.request('POST', '/api/vault/new', { password }), { status: 409 });
+  assert.deepEqual(await documents.readConfig(), before);
+  await service.request('POST', '/api/vault/new', { password, confirm: true });
+  assert.notEqual(service.profile.id, oldId);
+  assert.deepEqual(service.doc.space.connections, []);
+  assert.deepEqual(await readFile(documents.recovery), before);
+  service.lock('manual');
+  await documents.auditQueue;
+  const next = await FileStore.initialize(folder, previous.directory);
+  assert.deepEqual(await next.readConfig(), await documents.readConfig());
+});
+
+test('Belgeler arşivi kasa yokken bulunur ve yalnız kasa şifresiyle etkinleştirilir', async (t) => {
+  const directory = await temp(t);
+  const password = 'Yerel arşivin örnek şifresi';
+  const before = await FileStore.initialize(directory);
+  const source = new LocalService(before, 'test');
+  await source.request('POST', '/api/vault/setup', { password });
+  const id = source.profile.id;
+  source.lock('manual');
+  await before.archive();
+  await before.auditQueue;
+  const store = await FileStore.initialize(directory);
+  const restored = new LocalService(store, 'test');
+  assert.equal(restored.status().has_vault, false);
+  assert.equal(restored.status().has_local_backup, true);
+  await assert.rejects(restored.request('POST', '/api/vault/restore', { password: 'Yanlış kasa şifresi' }), { status: 403 });
+  assert.equal(store.hasWorkspace, false);
+  await restored.request('POST', '/api/vault/restore', { password });
+  assert.equal(restored.profile.id, id);
+  assert.equal(store.hasWorkspace, true);
+  assert.deepEqual(await store.readConfig(), await readFile(store.recovery));
+  restored.lock('manual');
+  await store.auditQueue;
+});
