@@ -2,6 +2,7 @@ node_modules/
 dist/
 native/out/
 *.rsm
+*.rsmcfg
 *.rsmrec
 *.log
 .env*

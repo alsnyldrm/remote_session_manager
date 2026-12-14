@@ -28,6 +28,7 @@ function settingsWindow({ title, icon: ic, pages, initial, save, onClose }) {
 }
 
 function profilePicture(app) {
+  const lockView = app.lockView;
   const picture = el('div', { class: 'profile-photo', 'aria-hidden': 'true' });
   const choose = el('button', { class: 'btn', type: 'button', onclick: () => change('choose') }, icon('upload'), 'Resim ekle…');
   const remove = el('button', { class: 'btn', type: 'button', onclick: () => change('remove') }, 'Resmi kaldır');
@@ -40,11 +41,12 @@ function profilePicture(app) {
     choose.disabled = remove.disabled = true;
     try {
       const result = await unwrap(window.desktop.photo(action));
-      if (result && picture.isConnected) setAvatar(result.avatar);
+      if (result) setAvatar(result.avatar);
     } catch (error) { toast(error.message, 'err'); }
     finally { choose.disabled = remove.disabled = false; }
   }
   function setAvatar(avatar) {
+    if (app.lockView !== lockView) return;
     app.setAvatar(avatar);
     paint();
   }

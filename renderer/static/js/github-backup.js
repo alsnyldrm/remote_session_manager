@@ -69,7 +69,7 @@ export function githubBackupPanel(setAvatar) {
             access.value = '';
             const result = await pending;
             link = result.link;
-            if (panel.isConnected) setAvatar(result.avatar);
+            setAvatar(result.avatar);
             paint();
             message(result.avatarUnavailable ? 'GitHub bağlandı. Profil resmi alınamadı, daha sonra tekrar deneyebilirsiniz.' : 'GitHub bağlandı.');
           } catch (error) {
@@ -87,7 +87,7 @@ export function githubBackupPanel(setAvatar) {
     try {
       const result = await invoke(action);
       if (action === 'avatar') {
-        if (panel.isConnected) setAvatar(result.avatar);
+        setAvatar(result.avatar);
         message('GitHub profil resmi uygulandı.');
       } else if (action === 'backup') {
         link = result.link;
