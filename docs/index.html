@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote Session Manager indir</title>
+<p id="status" role="status">Windows x64 kurucusu hazırlanıyor…</p>
+<a id="retry" href="./" hidden>Yeniden dene</a>
+<noscript><p>En güncel kurucuyu bulmak için JavaScript’i etkinleştirin.</p></noscript>
+<script type="module">
+const repository = 'alsnyldrm/remote_session_manager';
+const status = document.querySelector('#status');
+try {
+  const response = await fetch('https://api.github.com/repos/' + repository + '/releases/latest', {
+    headers: { Accept: 'application/vnd.github+json' },
+    cache: 'no-cache',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('Yayın bilgisi alınamadı.');
+  const release = await response.json();
+  const version = /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name)?.[1];
+  if (!version) throw new Error('Yayın sürümü okunamadı.');
+  const name = 'Remote-Session-Manager-' + version + '-win-x64.exe';
+  const installerUrl = 'https://github.com/' + repository + '/releases/download/v' + version + '/' + name;
+  const installer = release.assets.find((asset) => asset.name === name && asset.browser_download_url === installerUrl);
+  if (!installer) throw new Error('Sürümlü Windows kurucusu bulunamadı.');
+  status.textContent = name + ' indiriliyor…';
+  window.location.replace(installerUrl);
+} catch {
+  status.textContent = 'En güncel Windows kurucusu bulunamadı.';
+  document.querySelector('#retry').hidden = false;
+}
+</script>
+</html>
