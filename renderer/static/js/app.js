@@ -76,7 +76,7 @@ class App {
     $('vaultContinue').addEventListener('click', () => this.showLock(this.vaultStatus.has_vault ? 'unlock' : 'restore'));
     $('vaultNew').addEventListener('click', () => this.showLock('new'));
     $('lockForgot').addEventListener('click', () => this.forgotPassword());
-    $('vaultForm').addEventListener('input', () => this.vaultInput());
+    $('vaultForm').addEventListener('input', (event) => this.vaultInput(event.target));
     this.version = st.version;
     $('stVersion').textContent = `Sürüm ${st.version}`;
     this.connectPresence(st);
@@ -235,10 +235,15 @@ class App {
     return element.animate(frames, { duration, easing: 'cubic-bezier(.2, .65, .3, 1)' });
   }
 
-  vaultInput() {
+  vaultInput(field) {
     $('lockError').textContent = '';
     this.vaultFeedback('idle');
-    this.pulseVault($('lockEmblem'), [{ transform: 'scale(.91)', opacity: .72 }, { transform: 'scale(1)', opacity: 1 }], 230);
+    const meter = field.closest('.vault-input-frame')?.querySelector('.vault-input-meter');
+    if (meter) this.pulseVault(meter, [
+      { transform: 'scaleX(.1)', opacity: .9 },
+      { transform: 'scaleX(1)', opacity: .6, offset: .66 },
+      { transform: 'scaleX(1)', opacity: 0 },
+    ], 300);
   }
 
   revealWorkspace() {

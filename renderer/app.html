@@ -135,30 +135,32 @@
 
 <div class="lock-screen" id="lockScreen">
   <div class="vault-scene" aria-hidden="true">
-    <div class="vault-stage vault-stage--terminal">
-      <div class="vault-preview vault-terminal">
-        <div class="vault-preview-bar"><i></i><i></i><i></i><span>Terminal</span></div>
-        <div class="vault-terminal-content">
-          <span class="vault-terminal-prompt"><b>~</b> rsm session status</span>
-          <span class="vault-terminal-output">● &nbsp; Yerel kasa hazır</span>
-          <span class="vault-terminal-output">↳ &nbsp; Bağlantılar korumalı</span>
-          <span class="vault-terminal-output">↳ &nbsp; Oturum bekleniyor</span>
-          <span class="vault-terminal-input"><b>~</b> <span>rsm session open</span><i></i></span>
-        </div>
-      </div>
+    <div class="vault-matrix" id="vaultMatrix">
+      <div class="vault-matrix-rain"></div>
+      <div class="vault-command-feed"></div>
     </div>
-    <div class="vault-stage vault-stage--rdp">
-      <div class="vault-preview vault-rdp">
-        <div class="vault-preview-bar"><i></i><i></i><i></i><span>Uzak masaüstü</span></div>
-        <div class="vault-rdp-desktop">
-          <div class="vault-rdp-sidebar"><i></i><i></i><i></i></div>
-          <div class="vault-rdp-window">
-            <div><i></i><i></i></div>
-            <span></span><span></span><span></span>
-          </div>
-          <div class="vault-rdp-dock"><i></i><i></i><i></i><i></i></div>
-          <i class="vault-rdp-cursor"></i>
+    <div class="vault-remote">
+      <div class="vault-remote-surface vault-remote-surface--desktop">
+        <div class="vault-remote-bar"><i></i><i></i><i></i><span>Uzak masaüstü</span></div>
+        <div class="vault-remote-wallpaper"></div>
+        <div class="vault-remote-shortcuts"><i></i><i></i><i></i><i></i></div>
+        <div class="vault-remote-taskbar"><i></i><i></i><i></i><i></i></div>
+        <div class="vault-remote-pointer"></div>
+      </div>
+      <div class="vault-remote-surface vault-remote-surface--files">
+        <div class="vault-remote-bar"><i></i><i></i><i></i><span>Dosya gezgini</span></div>
+        <div class="vault-remote-files">
+          <div class="vault-remote-shortcuts"><i></i><i></i><i></i></div>
+          <div class="vault-remote-folders"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
+        <div class="vault-remote-pointer"></div>
+      </div>
+      <div class="vault-remote-surface vault-remote-surface--status">
+        <div class="vault-remote-bar"><i></i><i></i><i></i><span>Oturum durumu</span></div>
+        <div class="vault-remote-metrics">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="vault-remote-pointer"></div>
       </div>
     </div>
   </div>
@@ -174,10 +176,18 @@
     </div>
     <form id="vaultForm" autocomplete="off" hidden novalidate>
       <label class="vault-field" for="vaultPassword">Kasa şifresi
-        <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+        <span class="vault-input-frame">
+          <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
+          <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+          <span class="vault-input-meter" aria-hidden="true"></span>
+        </span>
       </label>
       <label class="vault-field" id="vaultConfirmField" hidden>Şifreyi tekrar girin
-        <input id="vaultConfirm" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+        <span class="vault-input-frame">
+          <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
+          <input id="vaultConfirm" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+          <span class="vault-input-meter" aria-hidden="true"></span>
+        </span>
       </label>
       <div class="lock-error" id="lockError" role="alert"></div>
       <button class="btn primary wide" type="submit" id="vaultSubmit">Kasayı aç</button>
@@ -197,6 +207,7 @@
 <script src="/static/js/vendor-addon-search.js"></script>
 <script src="/static/js/vendor-addon-web-links.js"></script>
 <script src="/static/js/vendor-addon-unicode11.js"></script>
+<script type="module" src="/static/js/vault-motion.js"></script>
 <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>
