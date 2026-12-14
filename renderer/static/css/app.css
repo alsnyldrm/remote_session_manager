@@ -151,9 +151,6 @@ kbd { display: inline-block; padding: 1px 5px; border: 1px solid var(--border-st
 .term-body .xterm-viewport { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
 .term-overlay { position: absolute; inset: auto 16px 16px auto; max-width: 420px; padding: 10px 14px; border-radius: 8px; background: rgba(20, 8, 14, .92); border: 1px solid rgba(240,111,141,.35); color: #f8edf1; font-size: 12.5px; box-shadow: var(--shadow); z-index: 5; display: flex; gap: 10px; align-items: center; }
 .term-overlay .btn { padding: 4px 10px; font-size: 12px; }
-.term-find { position: absolute; top: 8px; right: 18px; z-index: 6; display: flex; gap: 4px; align-items: center; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
-.term-find input { width: 220px; height: 26px; border: 1px solid var(--border); border-radius: 5px; padding: 0 8px; background: var(--surface-2); outline: none; }
-.term-find label { display: flex; gap: 3px; align-items: center; font-size: 11px; color: var(--muted); }
 .welcome { position: absolute; inset: 0; display: grid; place-items: safe center; overflow: auto; padding: 16px; background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 55%), var(--bg); z-index: 0; }
 .welcome-card { width: 100%; max-width: 560px; min-width: 0; text-align: center; padding: clamp(8px, 3vw, 34px); }
 .welcome-card img { display: block; width: 64px; height: 64px; margin-inline: auto; }

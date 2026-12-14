@@ -9,9 +9,35 @@
 }
 .term-overlay { position: absolute; inset: auto 16px 16px auto; max-width: 420px; padding: 10px 14px; border-radius: 8px; background: rgba(20, 8, 14, .92); border: 1px solid rgba(240,111,141,.35); color: #f8edf1; font-size: 12.5px; box-shadow: var(--shadow); z-index: 5; display: flex; gap: 10px; align-items: center; }
 .term-overlay .btn { padding: 4px 10px; font-size: 12px; }
-.term-find { position: absolute; top: 8px; right: 18px; z-index: 6; display: flex; gap: 4px; align-items: center; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
-.term-find input { width: 220px; height: 26px; border: 1px solid var(--border); border-radius: 5px; padding: 0 8px; background: var(--surface-2); outline: none; }
-.term-find label { display: flex; gap: 3px; align-items: center; font-size: 11px; color: var(--muted); }
+.term-find {
+  position: absolute;
+  inset: 8px 12px auto auto;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: min(422px, calc(100% - 24px));
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.term-find-query {
+  flex: 1 1 150px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+.term-find-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; }
+.term-find-controls .tb-btn { width: 30px; height: 28px; padding: 0; font-size: 13px; font-weight: 650; }
+.term-find-controls [aria-pressed="true"] { background: var(--active); border-color: var(--primary); }
+.term-find :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .composebar { display: flex; align-items: flex-start; gap: 4px; padding: 4px 6px; background: var(--surface); border-top: 1px solid var(--border); }
 .compose-target { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); white-space: nowrap; }
 .compose-target.multi { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }

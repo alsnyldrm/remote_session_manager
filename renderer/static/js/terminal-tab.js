@@ -460,19 +460,31 @@ export class TermTab {
 
   toggleFind() {
     if (this.findBox) { this.findBox.remove(); this.findBox = null; this.search.clearDecorations(); this.focus(); return; }
-    const input = el('input', { placeholder: 'Terminalde ara…', spellcheck: 'false' });
-    const cs = el('input', { type: 'checkbox' });
-    const rx = el('input', { type: 'checkbox' });
-    const opts = () => ({ caseSensitive: cs.checked, regex: rx.checked, decorations: { matchOverviewRuler: '#f06f8d', activeMatchColorOverviewRuler: '#ffd38a', matchBackground: '#7a2a40', activeMatchBackground: '#f0c64e' } });
+    const input = el('input', { class: 'term-find-query', 'aria-label': 'Terminalde ara', placeholder: 'Terminalde ara…', spellcheck: 'false', autocomplete: 'off' });
+    const modes = { caseSensitive: false, regex: false };
+    const opts = () => ({ ...modes, decorations: { matchOverviewRuler: '#f06f8d', activeMatchColorOverviewRuler: '#ffd38a', matchBackground: '#7a2a40', activeMatchBackground: '#f0c64e' } });
     const next = () => this.search.findNext(input.value, opts());
     const prev = () => this.search.findPrevious(input.value, opts());
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); e.shiftKey ? prev() : next(); }
-      if (e.key === 'Escape') { e.preventDefault(); this.toggleFind(); }
     });
     input.addEventListener('input', next);
-    const b = (ic, title, fn) => { const x = el('button', { class: 'tb-btn sm', title }, icon(ic)); x.addEventListener('click', fn); return x; };
-    this.findBox = el('div', { class: 'term-find' }, input, el('label', {}, cs, 'Aa'), el('label', {}, rx, '.*'), b('up', 'Önceki (Shift+Enter)', prev), b('chev-d', 'Sonraki (Enter)', next), b('close', 'Kapat', () => this.toggleFind()));
+    const button = (content, title, onclick) => el('button', { type: 'button', class: 'tb-btn', title, 'aria-label': title, onclick }, content);
+    const toggle = (key, text, title) => {
+      const control = button(text, title, () => {
+        modes[key] = !modes[key];
+        control.setAttribute('aria-pressed', String(modes[key]));
+        next();
+      });
+      control.setAttribute('aria-pressed', 'false');
+      return control;
+    };
+    const controls = el('div', { class: 'term-find-controls' }, toggle('caseSensitive', 'Aa', 'Büyük/küçük harfi eşleştir'),
+      toggle('regex', '.*', 'Düzenli ifade'), button(icon('up'), 'Önceki (Shift+Enter)', prev),
+      button(icon('chev-d'), 'Sonraki (Enter)', next), button(icon('close'), 'Kapat', () => this.toggleFind()));
+    this.findBox = el('div', { class: 'term-find', role: 'search', 'aria-label': 'Terminal araması', onkeydown: (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.toggleFind(); }
+    } }, input, controls);
     this.wrap.append(this.findBox);
     input.focus();
   }
