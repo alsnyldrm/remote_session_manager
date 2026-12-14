@@ -4,7 +4,7 @@ Remote Session Manager, WebRDP çalışma alanını Windows x64'e taşıyan bağ
 
 ## Kurulum
 
-Windows 10 veya 11 x64 üzerinde [en güncel Windows x64 kurucusunu](https://github.com/alsnyldrm/remote_session_manager/releases/latest/download/Remote-Session-Manager-win-x64.exe) indirip çalıştırın. Sürüm eklerindeki dosya adı `Remote-Session-Manager-<sürüm>-win-x64.exe` biçimindedir. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin veya kilit ekranından **Şifreli dosya aç…** seçeneğini kullanın. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
+Windows 10 veya 11 x64 üzerinde [en güncel Windows x64 kurucusunu](https://alsnyldrm.github.io/remote_session_manager/) indirip çalıştırın. İndirilen dosyanın adı `Remote-Session-Manager-<sürüm>-win-x64.exe` biçimindedir. Uygulama başlık çubuğu ve görev çubuğu görünürken büyütülmüş pencere olarak açılır. İlk açılışta en az 12 karakterli bir kasa şifresi belirleyin veya kilit ekranından **Şifreli dosya aç…** seçeneğini kullanın. Çalışma alanını taşımak için **Dosya → Kasa aktarım aracı…** menüsünü açın.
 
 Kurucu hedef klasörde bir Remote Session Manager kurulumu bulduğunda sağ üstte **Güncellenecek**, dosyalar yenilenirken **Güncelleniyor**, tamamlandıktan sonra **Güncellendi** gösterir. Aynı sürüm yeniden kurulurken de bu durum gösterilir.
 
@@ -34,7 +34,7 @@ Web Shell'in ayrıntılı özellik karşılaştırması, aktarım adımları ve 
 
 **Yardım → Güncelleme** herkese açık GitHub sürümlerini denetler. GitHub hesabı veya erişim anahtarı gerekmez. Aynı denetim açılışta ve saatte bir çalışır. Yeni sürümün imzalı değişiklikleri gösterilir. Onaydan sonra kurucu indirilir, bütünlüğü doğrulanır ve uygulama kapandıktan sonra Windows kurulumu başlar.
 
-[Windows x64 kurucusunu indir](https://github.com/alsnyldrm/remote_session_manager/releases/latest/download/Remote-Session-Manager-win-x64.exe) · [Otomatik GitHub yayını](docs/github-updates.md)
+[Windows x64 kurucusunu indir](https://alsnyldrm.github.io/remote_session_manager/) · [Otomatik GitHub yayını](docs/github-updates.md)
 
 ## RDP bağlantısı
 
