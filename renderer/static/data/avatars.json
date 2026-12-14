@@ -1,0 +1,87 @@
+{
+  "source": "https://anilist.co",
+  "retrieved": "2026-12-02",
+  "sort": "FAVOURITES_DESC",
+  "characters": [
+    {
+      "id": "127691",
+      "name": "Satoru Gojou",
+      "src": "/static/img/avatar-127691.jpg",
+      "source": "https://anilist.co/character/127691",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b127691-9zqh1xpIubn7.png",
+      "favourites": 39342
+    },
+    {
+      "id": "45627",
+      "name": "Levi",
+      "src": "/static/img/avatar-45627.jpg",
+      "source": "https://anilist.co/character/45627",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b45627-CR68RyZmddGG.png",
+      "favourites": 38703
+    },
+    {
+      "id": "40",
+      "name": "Luffy Monkey",
+      "src": "/static/img/avatar-40.jpg",
+      "source": "https://anilist.co/character/40",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b40-MNypXsxSRb1R.png",
+      "favourites": 36135
+    },
+    {
+      "id": "27",
+      "name": "Killua Zoldyck",
+      "src": "/static/img/avatar-27.jpg",
+      "source": "https://anilist.co/character/27",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b27-Z5O02kQUydpT.jpg",
+      "favourites": 35057
+    },
+    {
+      "id": "40882",
+      "name": "Eren Yeager",
+      "src": "/static/img/avatar-40882.jpg",
+      "source": "https://anilist.co/character/40882",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b40882-dsj7IP943WFF.jpg",
+      "favourites": 32088
+    },
+    {
+      "id": "62",
+      "name": "Zoro Roronoa",
+      "src": "/static/img/avatar-62.jpg",
+      "source": "https://anilist.co/character/62",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b62-S7oAeA9WInjV.png",
+      "favourites": 28943
+    },
+    {
+      "id": "417",
+      "name": "Lelouch Lamperouge",
+      "src": "/static/img/avatar-417.jpg",
+      "source": "https://anilist.co/character/417",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b417-gVLmIJu9phcK.png",
+      "favourites": 28508
+    },
+    {
+      "id": "88572",
+      "name": "Emilia",
+      "src": "/static/img/avatar-88572.jpg",
+      "source": "https://anilist.co/character/88572",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b88572-IzTwXEHSobRs.jpg",
+      "favourites": 27735
+    },
+    {
+      "id": "71",
+      "name": "L Lawliet",
+      "src": "/static/img/avatar-71.jpg",
+      "source": "https://anilist.co/character/71",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b71-1W4panC53vfs.png",
+      "favourites": 26999
+    },
+    {
+      "id": "87275",
+      "name": "Ken Kaneki",
+      "src": "/static/img/avatar-87275.jpg",
+      "source": "https://anilist.co/character/87275",
+      "imageSource": "https://s4.anilist.co/file/anilistcdn/character/large/b87275-mb13EWZBdbh3.png",
+      "favourites": 26373
+    }
+  ]
+}

@@ -1,0 +1,802 @@
+[
+ {
+  "id": "monitor",
+  "label": "Monitör",
+  "group": "Cihaz"
+ },
+ {
+  "id": "desktop",
+  "label": "Masaüstü",
+  "group": "Cihaz"
+ },
+ {
+  "id": "laptop",
+  "label": "Dizüstü",
+  "group": "Cihaz"
+ },
+ {
+  "id": "tower",
+  "label": "Kasa (PC)",
+  "group": "Cihaz"
+ },
+ {
+  "id": "windows",
+  "label": "Windows",
+  "group": "Cihaz"
+ },
+ {
+  "id": "remote",
+  "label": "Uzak masaüstü",
+  "group": "Cihaz"
+ },
+ {
+  "id": "tablet",
+  "label": "Tablet",
+  "group": "Cihaz"
+ },
+ {
+  "id": "phone",
+  "label": "Telefon",
+  "group": "Cihaz"
+ },
+ {
+  "id": "printer",
+  "label": "Yazıcı",
+  "group": "Cihaz"
+ },
+ {
+  "id": "keyboard",
+  "label": "Klavye",
+  "group": "Cihaz"
+ },
+ {
+  "id": "mouse",
+  "label": "Fare",
+  "group": "Cihaz"
+ },
+ {
+  "id": "headset",
+  "label": "Kulaklık",
+  "group": "Cihaz"
+ },
+ {
+  "id": "mic",
+  "label": "Mikrofon",
+  "group": "Cihaz"
+ },
+ {
+  "id": "speaker",
+  "label": "Hoparlör",
+  "group": "Cihaz"
+ },
+ {
+  "id": "camera",
+  "label": "Kamera",
+  "group": "Cihaz"
+ },
+ {
+  "id": "hdd",
+  "label": "Disk",
+  "group": "Cihaz"
+ },
+ {
+  "id": "memory",
+  "label": "Bellek",
+  "group": "Cihaz"
+ },
+ {
+  "id": "usb",
+  "label": "USB",
+  "group": "Cihaz"
+ },
+ {
+  "id": "power",
+  "label": "Güç",
+  "group": "Cihaz"
+ },
+ {
+  "id": "plug",
+  "label": "Fiş",
+  "group": "Cihaz"
+ },
+ {
+  "id": "battery",
+  "label": "Batarya",
+  "group": "Cihaz"
+ },
+ {
+  "id": "rack",
+  "label": "Kabinet",
+  "group": "Altyapı"
+ },
+ {
+  "id": "vm",
+  "label": "Sanal makine",
+  "group": "Altyapı"
+ },
+ {
+  "id": "layers",
+  "label": "Katmanlar",
+  "group": "Altyapı"
+ },
+ {
+  "id": "cluster",
+  "label": "Küme",
+  "group": "Altyapı"
+ },
+ {
+  "id": "share",
+  "label": "Dağıtıcı",
+  "group": "Altyapı"
+ },
+ {
+  "id": "switch",
+  "label": "Anahtar (switch)",
+  "group": "Altyapı"
+ },
+ {
+  "id": "wifi",
+  "label": "Kablosuz",
+  "group": "Altyapı"
+ },
+ {
+  "id": "signal",
+  "label": "Sinyal",
+  "group": "Altyapı"
+ },
+ {
+  "id": "vpn",
+  "label": "VPN",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "certificate",
+  "label": "Sertifika",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "fingerprint",
+  "label": "Parmak izi",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "id-card",
+  "label": "Kimlik kartı",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "user-lock",
+  "label": "Kilitli kullanıcı",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "eye",
+  "label": "Göz",
+  "group": "Güvenlik"
+ },
+ {
+  "id": "bug",
+  "label": "Hata",
+  "group": "Araçlar"
+ },
+ {
+  "id": "wrench",
+  "label": "Anahtar (alet)",
+  "group": "Araçlar"
+ },
+ {
+  "id": "hammer",
+  "label": "Çekiç",
+  "group": "Araçlar"
+ },
+ {
+  "id": "gauge",
+  "label": "Gösterge",
+  "group": "Araçlar"
+ },
+ {
+  "id": "chart-bar",
+  "label": "Sütun grafik",
+  "group": "Araçlar"
+ },
+ {
+  "id": "chart-line",
+  "label": "Çizgi grafik",
+  "group": "Araçlar"
+ },
+ {
+  "id": "pie",
+  "label": "Pasta grafik",
+  "group": "Araçlar"
+ },
+ {
+  "id": "activity",
+  "label": "Etkinlik",
+  "group": "Araçlar"
+ },
+ {
+  "id": "bell",
+  "label": "Zil",
+  "group": "Genel"
+ },
+ {
+  "id": "calendar",
+  "label": "Takvim",
+  "group": "Genel"
+ },
+ {
+  "id": "clock",
+  "label": "Saat",
+  "group": "Genel"
+ },
+ {
+  "id": "map-pin",
+  "label": "Konum",
+  "group": "Genel"
+ },
+ {
+  "id": "compass",
+  "label": "Pusula",
+  "group": "Genel"
+ },
+ {
+  "id": "school",
+  "label": "Okul",
+  "group": "Kurum"
+ },
+ {
+  "id": "hospital",
+  "label": "Sağlık",
+  "group": "Kurum"
+ },
+ {
+  "id": "bank",
+  "label": "Banka",
+  "group": "Kurum"
+ },
+ {
+  "id": "store",
+  "label": "Mağaza",
+  "group": "Kurum"
+ },
+ {
+  "id": "factory",
+  "label": "Fabrika",
+  "group": "Kurum"
+ },
+ {
+  "id": "truck",
+  "label": "Lojistik",
+  "group": "Kurum"
+ },
+ {
+  "id": "flask",
+  "label": "Laboratuvar",
+  "group": "Kurum"
+ },
+ {
+  "id": "library",
+  "label": "Kütüphane",
+  "group": "Kurum"
+ },
+ {
+  "id": "rocket",
+  "label": "Roket",
+  "group": "Simge"
+ },
+ {
+  "id": "lightbulb",
+  "label": "Fikir",
+  "group": "Simge"
+ },
+ {
+  "id": "leaf",
+  "label": "Yaprak",
+  "group": "Simge"
+ },
+ {
+  "id": "fire",
+  "label": "Ateş",
+  "group": "Simge"
+ },
+ {
+  "id": "snowflake",
+  "label": "Kar",
+  "group": "Simge"
+ },
+ {
+  "id": "coffee",
+  "label": "Kahve",
+  "group": "Simge"
+ },
+ {
+  "id": "gamepad",
+  "label": "Oyun",
+  "group": "Simge"
+ },
+ {
+  "id": "music",
+  "label": "Müzik",
+  "group": "Simge"
+ },
+ {
+  "id": "video",
+  "label": "Video",
+  "group": "Simge"
+ },
+ {
+  "id": "image",
+  "label": "Görsel",
+  "group": "Simge"
+ },
+ {
+  "id": "file",
+  "label": "Dosya",
+  "group": "Simge"
+ },
+ {
+  "id": "file-text",
+  "label": "Belge",
+  "group": "Simge"
+ },
+ {
+  "id": "folder-lock",
+  "label": "Kilitli klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "folder-star",
+  "label": "Yıldızlı klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "folder-user",
+  "label": "Kişisel klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "tag",
+  "label": "Etiket",
+  "group": "Genel"
+ },
+ {
+  "id": "bookmark",
+  "label": "Yer imi",
+  "group": "Genel"
+ },
+ {
+  "id": "trophy",
+  "label": "Kupa",
+  "group": "Genel"
+ },
+ {
+  "id": "gift",
+  "label": "Hediye",
+  "group": "Genel"
+ },
+ {
+  "id": "diamond",
+  "label": "Elmas",
+  "group": "Genel"
+ },
+ {
+  "id": "target",
+  "label": "Hedef",
+  "group": "Genel"
+ },
+ {
+  "id": "hash",
+  "label": "Diyez",
+  "group": "Genel"
+ },
+ {
+  "id": "at-sign",
+  "label": "E-posta adresi",
+  "group": "Genel"
+ },
+ {
+  "id": "message",
+  "label": "Mesaj",
+  "group": "Genel"
+ },
+ {
+  "id": "crown",
+  "label": "Taç",
+  "group": "Genel"
+ },
+ {
+  "id": "anchor",
+  "label": "Çapa",
+  "group": "Genel"
+ },
+ {
+  "id": "umbrella",
+  "label": "Şemsiye",
+  "group": "Genel"
+ },
+ {
+  "id": "puzzle",
+  "label": "Eklenti",
+  "group": "Genel"
+ },
+ {
+  "id": "box",
+  "label": "Kutu",
+  "group": "Genel"
+ },
+ {
+  "id": "cart",
+  "label": "Sepet",
+  "group": "Genel"
+ },
+ {
+  "id": "smile",
+  "label": "Gülümseme",
+  "group": "Genel"
+ },
+ {
+  "id": "thumbs-up",
+  "label": "Beğeni",
+  "group": "Genel"
+ },
+ {
+  "id": "zap-off",
+  "label": "Kesinti",
+  "group": "Altyapı"
+ },
+ {
+  "id": "terminal-box",
+  "label": "Konsol",
+  "group": "Altyapı"
+ },
+ {
+  "id": "api",
+  "label": "API",
+  "group": "Altyapı"
+ },
+ {
+  "id": "folder",
+  "label": "Klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "folder-open",
+  "label": "Açık klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "folder-plus",
+  "label": "Alt klasör",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "server",
+  "label": "Sunucu",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "open",
+  "label": "Bağlantı aç",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "connect",
+  "label": "Bağlan",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "reconnect",
+  "label": "Yeniden bağlan",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "disconnect",
+  "label": "Bağlantıyı kes",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "copy",
+  "label": "Kopyalar",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "paste",
+  "label": "Pano",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "search",
+  "label": "Arama",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "font",
+  "label": "Yazı",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "palette",
+  "label": "Renk paleti",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "fullscreen",
+  "label": "Tam ekran",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "lock",
+  "label": "Kilit",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "unlock",
+  "label": "Açık kilit",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "key",
+  "label": "Anahtar",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "bolt",
+  "label": "Enerji",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "settings",
+  "label": "Ayarlar",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "user",
+  "label": "Kullanıcı",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "users",
+  "label": "Kullanıcı grubu",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "logout",
+  "label": "Çıkış",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "trash",
+  "label": "Çöp kutusu",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "edit",
+  "label": "Düzenleme",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "props",
+  "label": "Özellikler",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "upload",
+  "label": "Yükleme",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "download",
+  "label": "İndirme",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "refresh",
+  "label": "Senkronizasyon",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "home",
+  "label": "Ev",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "star",
+  "label": "Yıldız",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "tile-h",
+  "label": "Yatay düzen",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "tile-v",
+  "label": "Dikey düzen",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "grid",
+  "label": "Izgara",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "tabs",
+  "label": "Sekmeler",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "broadcast",
+  "label": "Yayın",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "record",
+  "label": "Kayıt",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "info",
+  "label": "Bilgi",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "shield",
+  "label": "Güvenlik",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "warning",
+  "label": "Uyarı",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "list",
+  "label": "Liste",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "import",
+  "label": "İçe aktarma",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "export",
+  "label": "Dışa aktarma",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "highlight",
+  "label": "Vurgulama",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "history",
+  "label": "Geçmiş",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "sidebar",
+  "label": "Panel",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "clear",
+  "label": "Temizlik",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "duplicate",
+  "label": "Çoğaltma",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "send",
+  "label": "Gönderim",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "sun",
+  "label": "Güneş",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "moon",
+  "label": "Ay",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "link",
+  "label": "Bağlantı",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "pin",
+  "label": "Sabitleme",
+  "group": "Klasör ve arayüz"
+ },
+ {
+  "id": "database",
+  "label": "Veritabanı",
+  "group": "Altyapı"
+ },
+ {
+  "id": "cloud",
+  "label": "Bulut",
+  "group": "Altyapı"
+ },
+ {
+  "id": "network",
+  "label": "Ağ",
+  "group": "Altyapı"
+ },
+ {
+  "id": "router",
+  "label": "Router",
+  "group": "Altyapı"
+ },
+ {
+  "id": "firewall",
+  "label": "Firewall",
+  "group": "Altyapı"
+ },
+ {
+  "id": "storage",
+  "label": "Depolama",
+  "group": "Altyapı"
+ },
+ {
+  "id": "backup",
+  "label": "Yedekleme",
+  "group": "Altyapı"
+ },
+ {
+  "id": "globe",
+  "label": "İnternet",
+  "group": "Altyapı"
+ },
+ {
+  "id": "container",
+  "label": "Konteyner",
+  "group": "Altyapı"
+ },
+ {
+  "id": "code",
+  "label": "Kod / Geliştirme",
+  "group": "Altyapı"
+ },
+ {
+  "id": "building",
+  "label": "Kurum / Bina",
+  "group": "Altyapı"
+ },
+ {
+  "id": "cpu",
+  "label": "İşlemci",
+  "group": "Altyapı"
+ },
+ {
+  "id": "mail",
+  "label": "E-posta",
+  "group": "Altyapı"
+ },
+ {
+  "id": "book",
+  "label": "Dokümantasyon",
+  "group": "Altyapı"
+ },
+ {
+  "id": "flag",
+  "label": "Bayrak",
+  "group": "Altyapı"
+ },
+ {
+  "id": "heart",
+  "label": "Kalp",
+  "group": "Altyapı"
+ },
+ {
+  "id": "archive",
+  "label": "Arşiv",
+  "group": "Altyapı"
+ }
+]

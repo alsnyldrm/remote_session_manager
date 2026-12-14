@@ -1,0 +1,9 @@
+node_modules/
+dist/
+native/out/
+*.rsm
+*.rsmrec
+*.log
+.env*
+
+/PROMPT.md

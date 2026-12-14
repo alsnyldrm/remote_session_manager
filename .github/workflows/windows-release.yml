@@ -1,0 +1,113 @@
+name: Windows x64 yayını
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'renderer/**'
+      - 'native/**'
+      - 'build/**'
+      - 'scripts/**'
+      - 'test/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/windows-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-kararli-yayin
+  queue: max
+
+jobs:
+  yayinla:
+    name: Derle, denetle ve yayınla
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Node.js ortamını kur
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Yayın sürümünü ve notları hazırla
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = node scripts/github-release.mjs plan
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ($version -ne 'skip') {
+            npm version $version --no-git-tag-version --allow-same-version
+          }
+
+      - name: Kaynakları ve Windows testlerini doğrula
+        if: steps.plan.outputs.version != 'skip'
+        run: |
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          node node_modules/electron/cli.js --test 'test/*.test.mjs'
+          exit $LASTEXITCODE
+
+      - name: Windows x64 kurucusunu hazırla
+        if: steps.plan.outputs.version != 'skip'
+        env:
+          RSM_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish=never "--config.directories.output=dist/$env:RSM_RELEASE_VERSION"
+
+      - name: Kurucunun içeriğini doğrula
+        if: steps.plan.outputs.version != 'skip'
+        env:
+          RSM_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          $out = "dist/$env:RSM_RELEASE_VERSION"
+          $installer = Join-Path $out ('Remote-Session-Manager-{0}-win-x64.exe' -f $env:RSM_RELEASE_VERSION)
+          $extract = Join-Path $env:RUNNER_TEMP 'rsm-installer'
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          & $sevenZip x -y "-o$extract" $installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $sevenZip x -y "-o$extract/app" (Join-Path $extract '$PLUGINSDIR\app-64.7z')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-windows-package.mjs $out "$extract/app"
+
+      - name: Windows güncelleme ekranını ve yeniden açılışı sına
+        if: steps.plan.outputs.version != 'skip'
+        env:
+          RSM_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          $installer = "dist/$env:RSM_RELEASE_VERSION/Remote-Session-Manager-$env:RSM_RELEASE_VERSION-win-x64.exe"
+          ./scripts/verify-windows-upgrade.ps1 -Installer $installer
+
+      - name: Güncelleme bildirimini imzala
+        if: steps.plan.outputs.version != 'skip'
+        env:
+          RSM_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+          RSM_UPDATE_SIGNING_KEY: ${{ secrets.RSM_UPDATE_SIGNING_KEY }}
+        run: |
+          $out = "dist/$env:RSM_RELEASE_VERSION"
+          $installer = Join-Path $out ('Remote-Session-Manager-{0}-win-x64.exe' -f $env:RSM_RELEASE_VERSION)
+          node scripts/update-manifest.mjs $installer $env:GITHUB_REPOSITORY - dist/release-changes.json
+
+      - name: Kararlı yayını aç ve gerçek indirmeyi doğrula
+        if: steps.plan.outputs.version != 'skip'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/github-release.mjs publish

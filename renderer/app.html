@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote Session Manager</title>
+<link rel="icon" href="/static/img/logo.png" type="image/png">
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/rdp.css">
+<link rel="stylesheet" href="/static/css/xterm.css">
+<link rel="stylesheet" href="/static/css/shell.css">
+</head>
+<body>
+
+<div id="app" class="app" hidden inert>
+  <!-- Menü çubuğu -->
+  <header class="menubar" id="menubar">
+    <div class="brand"><img src="/static/img/logo.png" alt=""><span>Remote Session Manager</span></div>
+    <nav class="menus" id="menus"></nav>
+    <div class="menubar-right">
+      <button id="exitFullscreen" class="btn fullscreen-exit" hidden title="Tam ekrandan çık (Ctrl+Alt+Enter)"><svg class="ico"><use href="#i-fullscreen"/></svg><span>Tam ekrandan çık</span></button>
+      <span class="vault-pill" id="vaultPill" title="Kasa durumu — tıklayın: güvenlik ayarları"><svg class="ico"><use href="#i-unlock"/></svg><span id="vaultTimer">—</span></span>
+      <button class="profile-btn" id="profileBtn" type="button" title="Yerel profil" aria-label="Yerel profil">
+        <svg class="ico" id="profileIcon" aria-hidden="true"><use href="#i-user"/></svg><img id="profileAvatar" alt="" hidden>
+      </button>
+    </div>
+  </header>
+
+  <!-- Standart araç çubuğu -->
+  <div class="toolbar" id="toolbar"></div>
+
+  <!-- Adres çubuğu (hızlı bağlan) -->
+  <div class="addressbar" id="addressbar">
+    <svg class="ico addr-ico"><use href="#i-remote"/></svg>
+    <input id="address" list="addressList" autocomplete="off" spellcheck="false" placeholder="Adres veya bağlantı adı  (ör. ssh sunucu veya sunucu:3389)">
+    <datalist id="addressList"></datalist>
+    <select id="addrCred" class="addr-cred" title="Hızlı bağlantıda kullanılacak kimlik bilgisi"></select>
+    <button class="tb-btn" id="addrGo" title="Bağlan (Enter)"><svg class="ico"><use href="#i-connect"/></svg></button>
+    <button class="tb-btn" id="addrHistory" title="Son bağlantılar"><svg class="ico"><use href="#i-history"/></svg></button>
+  </div>
+
+  <div class="workspace" id="workspace">
+    <button id="sideReveal" class="side-reveal" title="Bağlantı yöneticisini aç" hidden><svg class="ico"><use href="#i-server"/></svg><span>Bağlantılar</span></button>
+    <section class="main-pane">
+      <div class="tabbar" id="tabbar">
+        <div class="tabs" id="tabs"></div>
+        <button class="tab-add" id="tabAdd" title="Hızlı bağlan"><svg class="ico"><use href="#i-plus"/></svg></button>
+        <div class="tab-spacer"></div>
+        <button class="tab-list" id="tabList" title="Sekme listesi"><svg class="ico"><use href="#i-list"/></svg></button>
+      </div>
+      <div class="terminals" id="sessions" data-layout="tabs">
+        <div class="welcome" id="welcome">
+          <div class="welcome-card">
+            <img src="/static/img/logo.png" alt="">
+            <h1>Remote Session Manager</h1>
+            <p><b>Bağlantılar</b> panelinden bir bağlantıya çift tıklayın, adres çubuğuna sunucu adını yazın ya da yeni bir RDP veya SSH bağlantısı oluşturun.</p>
+            <div class="welcome-actions">
+              <button class="btn primary" data-action="new-connection"><svg class="ico"><use href="#i-plus"/></svg>Yeni Bağlantı</button>
+              <button class="btn" data-action="new-folder"><svg class="ico"><use href="#i-folder-plus"/></svg>Yeni Klasör</button>
+              <button class="btn" data-action="focus-address"><svg class="ico"><use href="#i-connect"/></svg>Hızlı Bağlan</button>
+              <button class="btn" data-action="manage-connections"><svg class="ico"><use href="#i-folder-open"/></svg>Bağlantıları Aç ve Yönet</button>
+              <button class="btn" data-action="credentials"><svg class="ico"><use href="#i-key"/></svg>Kimlik Bilgileri</button>
+            </div>
+            <div class="welcome-recent" id="welcomeRecent"></div>
+          </div>
+        </div>
+      </div>
+      <div class="quickbar" id="quickbar" hidden></div>
+      <div id="composebar" class="composebar" hidden></div>
+    </section>
+
+    <div class="splitter" id="splitter" title="Sürükleyerek genişlet"></div>
+
+    <!-- Sağ sidebar: Bağlantı ve kimlik bilgisi yöneticisi -->
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head" id="sideHead">
+        <span id="sideGrip" class="side-title side-grip" draggable="true" title="Paneli sola veya sağa sürükle">Bağlantı Yöneticisi</span>
+        <button class="tb-btn sm" id="sidePin" title="Paneli otomatik gizle"><svg class="ico"><use href="#i-pin"/></svg></button>
+        <button class="tb-btn sm" id="sideOptions" title="Panel seçenekleri"><svg class="ico"><use href="#i-settings"/></svg></button>
+        <button class="tb-btn sm" id="sideClose" title="Paneli gizle"><svg class="ico"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="side-tabs">
+        <button class="side-tab active" data-pane="connections">Bağlantılar</button>
+        <button class="side-tab" data-pane="credentials">Kimlik Bilgileri</button>
+        <button class="side-tab" data-pane="open">Açık <span class="badge" id="openCount">0</span></button>
+      </div>
+      <div class="side-pane" data-pane="connections">
+        <div class="side-toolbar">
+          <button class="tb-btn sm" data-action="new-connection" title="Yeni bağlantı (Alt+N)"><svg class="ico"><use href="#i-plus"/></svg></button>
+          <button class="tb-btn sm" data-action="new-folder" title="Yeni klasör"><svg class="ico"><use href="#i-folder-plus"/></svg></button>
+          <button class="tb-btn sm" data-action="properties" title="Özellikler (F2)"><svg class="ico"><use href="#i-props"/></svg></button>
+          <button class="tb-btn sm" data-action="delete-selected" title="Sil (Del)"><svg class="ico"><use href="#i-trash"/></svg></button>
+          <span class="sep"></span>
+          <button class="tb-btn sm" data-action="open-selected" title="Seçilenleri bağla (Enter)"><svg class="ico"><use href="#i-connect"/></svg></button>
+          <button class="tb-btn sm" data-action="manage-connections" title="Bağlantıları aç ve yönet (Ctrl+O)"><svg class="ico"><use href="#i-server"/></svg></button>
+          <button class="tb-btn sm" data-action="move-selected" title="Seçilenleri klasöre taşı"><svg class="ico"><use href="#i-folder-open"/></svg></button>
+          <button class="tb-btn sm" data-action="style-selected" title="Simge ve renk"><svg class="ico"><use href="#i-palette"/></svg></button>
+          <span class="sep"></span>
+          <button class="tb-btn sm" data-action="expand-all" title="Tümünü genişlet"><svg class="ico"><use href="#i-chev-d"/></svg></button>
+          <button class="tb-btn sm" data-action="collapse-all" title="Tümünü daralt"><svg class="ico"><use href="#i-chev-r"/></svg></button>
+        </div>
+        <div class="side-search"><svg class="ico"><use href="#i-search"/></svg><input id="treeSearch" placeholder="Bağlantılarda ara…" spellcheck="false"></div>
+        <div class="tree" id="tree" tabindex="0" role="tree" aria-label="Kayıtlı bağlantılar"></div>
+        <div id="details" class="session-details" aria-label="Seçili öğe ayrıntıları"></div>
+        <div class="side-foot" id="treeFoot"></div>
+      </div>
+      <div class="side-pane" data-pane="credentials" hidden>
+        <div class="side-toolbar">
+          <button class="tb-btn sm" data-action="new-credential" title="Yeni kimlik bilgisi"><svg class="ico"><use href="#i-plus"/></svg></button>
+          <button class="tb-btn sm" data-action="credentials" title="Kimlik bilgisi yöneticisi"><svg class="ico"><use href="#i-key"/></svg></button>
+        </div>
+        <div class="side-search"><svg class="ico"><use href="#i-search"/></svg><input id="credSearch" placeholder="Kimlik bilgilerinde ara…" spellcheck="false"></div>
+        <div class="tree" id="credList" tabindex="0" aria-label="Kimlik bilgileri"></div>
+      </div>
+      <div class="side-pane" data-pane="open" hidden>
+        <div class="open-list" id="openList"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Durum çubuğu -->
+  <footer class="statusbar" id="statusbar">
+    <span class="st-item st-conn" id="stConn"><svg class="ico"><use href="#i-link"/></svg><span>Bağlı değil</span></span>
+    <span class="st-item" id="stProto">—</span>
+    <span class="st-item" id="stSize" title="Uzak masaüstünün gerçek çözünürlüğü">—</span>
+    <span class="st-item" id="stPerf">—</span>
+    <span class="st-item" id="stUser">—</span>
+    <span class="st-item" id="stMedia" hidden></span>
+    <span class="st-flex"></span>
+    <span class="st-item" id="stVersion"></span>
+    <span class="st-item" id="stClock"></span>
+    <span class="st-item" id="stCount">0 oturum</span>
+  </footer>
+</div>
+
+<div class="lock-screen" id="lockScreen">
+  <section class="lock-card" id="lockCard" aria-labelledby="lockTitle" aria-describedby="lockText">
+    <div class="lock-emblem" id="lockEmblem" aria-hidden="true">
+      <svg class="ico"><use id="lockGlyph" href="#i-lock"/></svg>
+    </div>
+    <h2 id="lockTitle">Kasa</h2>
+    <p id="lockText">Çalışma alanı açılıyor…</p>
+    <form id="vaultForm" autocomplete="off" hidden novalidate>
+      <label class="vault-field" for="vaultPassword">Kasa şifresi
+        <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="vault-field" id="vaultConfirmField" hidden>Şifreyi tekrar girin
+        <input id="vaultConfirm" type="password" maxlength="512" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="lock-error" id="lockError" role="alert"></div>
+      <button class="btn primary wide" type="submit" id="vaultSubmit">Kasayı aç</button>
+    </form>
+    <div class="lock-links">
+      <button class="linkbtn" type="button" id="configOpen">Şifreli dosya aç…</button>
+      <button class="linkbtn" type="button" id="configCancel" hidden>Vazgeç</button>
+      <button class="linkbtn" type="button" id="lockForgot" hidden>Kasa şifremi unuttum</button>
+    </div>
+  </section>
+</div>
+
+<div id="layer"></div>
+<div class="toasts" id="toasts"></div>
+<script src="/static/js/vendor-xterm.js"></script>
+<script src="/static/js/vendor-addon-fit.js"></script>
+<script src="/static/js/vendor-addon-search.js"></script>
+<script src="/static/js/vendor-addon-web-links.js"></script>
+<script src="/static/js/vendor-addon-unicode11.js"></script>
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
