@@ -11,12 +11,14 @@ import { LocalService } from './service.mjs';
 import { clearInterruptedRecordings, deleteRecording, playback } from './recordings.mjs';
 import { localEndpoints, viewPeer } from './peer.mjs';
 import { RdpSessions } from './rdp.mjs';
-import { readPhoto } from './profile-photo.mjs';
+import { readPhoto, validatePhoto } from './profile-photo.mjs';
+import { GitHubBackup } from './github-backup.mjs';
 import { requireValue, UserError } from './errors.mjs';
 import { Updates } from './updates.mjs';
 import { windowsUpdateProtector } from './update-access.mjs';
 
 const HOME = 'rsm://desktop';
+const githubBackup = new GitHubBackup();
 const UPDATE_INTERVAL = 60 * 60 * 1000;
 let updateReadToken = process.env.RSM_UPDATE_READ_TOKEN;
 delete process.env.RSM_UPDATE_READ_TOKEN;
@@ -151,6 +153,7 @@ function registerHandlers() {
   });
   handle('rsm:media', (action, body = {}) => media(action, object(body)));
   handle('rsm:photo', updatePhoto);
+  handle('rsm:github-backup', (action, body = {}) => service.github(action, object(body), githubBackup, normalizePhoto));
   handle('rsm:transfer', (action, body = {}) => transfer(action, object(body)));
   handle('rsm:exit', () => { void requestExit(); return true; });
   ipcMain.on('rsm:activity', (event) => { if (checkSender(event)) service.touch(); });
@@ -267,11 +270,21 @@ async function transfer(action, body) {
   } finally { transferBusy = false; }
 }
 
+function normalizePhoto(bytes) {
+  const image = nativeImage.createFromBuffer(validatePhoto(bytes));
+  requireValue(!image.isEmpty(), 'Geçerli bir PNG veya JPEG resmi seçin.');
+  const { width, height } = image.getSize();
+  const photo = Math.max(width, height) > 256 ? image.resize(width >= height ? { width: 256 } : { height: 256 }) : image;
+  return photo.toPNG().toString('base64');
+}
+
 async function updatePhoto(action) {
   const token = service.acquire();
   if (action === 'remove') return { avatar: await service.setAvatar(token, null) };
-  if(typeof action==='string'&&/^preset:(127691|27|40|40882|417|45627|62|71|87275|88572)$/.test(action)){
-    const image=nativeImage.createFromBuffer(await readPhoto(path.join(ROOT,'static','img','avatar-'+action.split(':')[1]+'.jpg')));requireValue(!image.isEmpty(),'Profil resmi açılamadı.');const size=image.getSize();const photo=image.resize(size.width>=size.height?{width:256}:{height:256});return {avatar:await service.setAvatar(token,photo.toPNG().toString('base64'))};
+  const preset = typeof action === 'string' && /^preset:(127691|27|40|40882|417|45627|62|71|87275|88572)$/.exec(action);
+  if (preset) {
+    const bytes = await readPhoto(path.join(ROOT, 'static', 'img', 'avatar-' + preset[1] + '.jpg'));
+    return { avatar: await service.setAvatar(token, normalizePhoto(bytes)) };
   }
   requireValue(action === 'choose' && !photoDialog, 'Profil resmi seçimi zaten açık veya geçersiz.', 409);
   photoDialog = true;
@@ -281,12 +294,9 @@ async function updatePhoto(action) {
       filters: [{ name: 'Resimler', extensions: ['png', 'jpg', 'jpeg'] }],
     });
     if (result.canceled) return null;
-    requireValue(service.same(token), 'Kasa kilitlendi. Yeniden deneyin.', 423);
-    const image = nativeImage.createFromBuffer(await readPhoto(result.filePaths[0]));
-    requireValue(!image.isEmpty(), 'Geçerli bir PNG veya JPEG resmi seçin.');
-    const { width, height } = image.getSize();
-    const photo = Math.max(width, height) > 256 ? image.resize(width >= height ? { width: 256 } : { height: 256 }) : image;
-    return { avatar: await service.setAvatar(token, photo.toPNG().toString('base64')) };
+    service.guardTransfer(token);
+    const bytes = await readPhoto(result.filePaths[0]);
+    return { avatar: await service.setAvatar(token, normalizePhoto(bytes)) };
   } finally { photoDialog = false; }
 }
 

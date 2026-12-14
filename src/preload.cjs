@@ -10,6 +10,7 @@ function on(channel, handler) {
 contextBridge.exposeInMainWorld('desktop', Object.freeze({
   request: (method, route, body) => ipcRenderer.invoke('rsm:request', method, route, body),
   photo: (action) => ipcRenderer.invoke('rsm:photo', action),
+  githubBackup: (action, body) => ipcRenderer.invoke('rsm:github-backup', action, body),
   transfer: (action, body) => ipcRenderer.invoke('rsm:transfer', action, body),
   exit: () => ipcRenderer.invoke('rsm:exit'),
   windowState: (action) => ipcRenderer.invoke('rsm:window', action),

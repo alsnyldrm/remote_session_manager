@@ -25,6 +25,14 @@ export function photoSize(bytes) {
   return null;
 }
 
+export function validatePhoto(bytes) {
+  const dimensions = photoSize(bytes);
+  requireValue(dimensions?.width && dimensions.height, 'Geçerli bir PNG veya JPEG resmi seçin.');
+  requireValue(dimensions.width <= 8192 && dimensions.height <= 8192 && dimensions.width * dimensions.height <= 32_000_000,
+    'Bu profil resminin çözünürlüğü çok yüksek.');
+  return bytes;
+}
+
 export async function readPhoto(file) {
   const handle = await open(file, 'r');
   try {
@@ -37,10 +45,6 @@ export async function readPhoto(file) {
       requireValue(bytesRead > 0, 'Profil resmi okunamadı.');
       offset += bytesRead;
     }
-    const dimensions = photoSize(bytes);
-    requireValue(dimensions?.width && dimensions.height, 'Geçerli bir PNG veya JPEG resmi seçin.');
-    requireValue(dimensions.width <= 8192 && dimensions.height <= 8192 && dimensions.width * dimensions.height <= 32_000_000,
-      'Bu profil resminin çözünürlüğü çok yüksek.');
-    return bytes;
+    return validatePhoto(bytes);
   } finally { await handle.close(); }
 }

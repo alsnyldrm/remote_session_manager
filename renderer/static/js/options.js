@@ -1,6 +1,7 @@
 
 import { emit, state, post, put, savePrefs, unwrap } from './api.js';
 import { el, icon, openDialog, toast } from './ui.js';
+import { githubBackupPanel } from './github-backup.js';
 import { PALETTE_STYLES, paletteChrome } from './palette-data.js';
 import { UI_FONTS, availablePalettes, applyPersonalization } from './personalization.js';
 
@@ -39,9 +40,13 @@ function profilePicture(app) {
     choose.disabled = remove.disabled = true;
     try {
       const result = await unwrap(window.desktop.photo(action));
-      if (result) { app.setAvatar(result.avatar); paint(); }
+      if (result && picture.isConnected) setAvatar(result.avatar);
     } catch (error) { toast(error.message, 'err'); }
     finally { choose.disabled = remove.disabled = false; }
+  }
+  function setAvatar(avatar) {
+    app.setAvatar(avatar);
+    paint();
   }
   const presets = el('div', { class: 'avatar-presets', 'aria-label': 'Hazır profil resimleri' });
   fetch('/static/data/avatars.json').then((r) => r.json()).then(({ characters }) => {
@@ -53,7 +58,7 @@ function profilePicture(app) {
     el('div', { class: 'profile-identity' }, picture, el('div', {},
       el('p', { class: 'hint' }, 'PNG veya JPEG · En fazla 10 MB'),
       el('div', { class: 'list-toolbar' }, choose, remove))),
-    el('p', { class: 'hint' }, 'Yerel hazır portreler'), presets);
+    el('p', { class: 'hint' }, 'Yerel hazır portreler'), presets, githubBackupPanel(setAvatar));
 }
 
 export function profileDialog(app) {

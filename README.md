@@ -112,6 +112,13 @@ Oturum kayıtları `recordings` klasöründe ayrı şifreli dosyalardır. Bunlar
 
 Önceki sürümlerin `workspace.rsm` ve `device.rsm` dosyaları Windows anahtar deposuna bağlıdır. 1.2.0 ve sonraki sürümler bu dosyaları yerinde korur. Eski biçimi açmak için onu oluşturan sürüm ve Windows anahtarı gerekir. Elinizdeki bağlantı CSV'sini yeni kasaya da aktarabilirsiniz.
 
+### GitHub’a şifreli yedek
+
+1. GitHub’da kendi hesabınızda README ile başlatılmış **özel** bir depo oluşturun. Yalnızca bu depoyu seçen ince ayarlı bir kişisel erişim anahtarı oluşturup **Contents → Read and write** iznini verin.
+2. **Profil → GitHub’a bağlan** üzerinden depo adını ve anahtarı girin. GitHub profil resmi otomatik uygulanır. **Resmi değiştir…**, hazır portreler veya **GitHub resmini kullan** ile istediğiniz resmi seçebilirsiniz.
+3. **Şimdi yedekle** düğmesi, varsayılan dala şifreli `workspace.rsmcfg` dosyasını yazar. Kayıtlı uygulama ayarları, profil resmi, klasörler, bağlantılar, kimlik bilgileri ve parolalar kapsamdadır. GitHub erişim anahtarı, oturum kayıtları ve yerel günlükler hariçtir.
+4. Geri yüklemek için özel depodaki dosyayı indirin ve kilit ekranından **Şifreli dosya aç…** ile açın. Yedek oluşturulduğunda kullanılan kasa şifresini girin. Kasa şifresi değişirse önceki GitHub sürümleri önceki şifreyle açılır. Yeni şifreyle bir yedek oluşturmak için **Şimdi yedekle** düğmesini tekrar kullanın.
+
 ## Derleme ve deneme
 
 Node.js 22.12 veya daha yeni bir sürümle:
