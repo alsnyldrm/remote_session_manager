@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { UPDATE_CHANNEL } from '../src/update-channel.mjs';
@@ -10,6 +10,7 @@ import { installerName, Updates, validateInstaller } from '../src/updates.mjs';
 
 const { repository } = UPDATE_CHANNEL;
 const planPath = path.join('dist', 'release-plan.json');
+const stableInstallerName = 'Remote-Session-Manager-win-x64.exe';
 const notesPath = path.join('dist', 'release-changes.json');
 const windowsVersion = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', windowsHide: true }).trim();
@@ -84,16 +85,20 @@ async function publish() {
   const tag = 'v' + version;
   const directory = path.join('dist', version);
   const installer = path.join(directory, installerName(version));
+  const stableInstaller = path.join(directory, stableInstallerName);
   const notes = path.join(directory, 'release-notes.md');
   const manifest = path.join(directory, 'manifest.json');
   const report = JSON.parse(await readFile(path.join(directory, 'package-verification.json'), 'utf8'));
   assert.equal(report.version, version);
   await validateInstaller(installer, version);
-  const assets = await Promise.all([installer, manifest].map(async (file) => ({
+  await copyFile(installer, stableInstaller);
+  const assets = await Promise.all([installer, manifest, stableInstaller].map(async (file) => ({
     name: path.basename(file), file, size: (await stat(file)).size, digest: await digest(file),
   })));
   assert.equal(assets[0].digest, 'sha256:' + report.sha256, 'Yüklenecek kurucu doğrulanan paketle eşleşmiyor.');
   assert.equal(assets[0].size, report.installerBytes);
+  assert.equal(assets[2].digest, assets[0].digest, 'Sabit adlı kurucu doğrulanan paketten farklı.');
+  assert.equal(assets[2].size, assets[0].size);
   await writeFile(notes, changes.map((line) => '- ' + line).join('\n') + '\n');
   const args = ['--repo', repository];
   const existing = JSON.parse(gh('release', 'list', ...args, '--limit', '100', '--json', 'tagName,isDraft'))
