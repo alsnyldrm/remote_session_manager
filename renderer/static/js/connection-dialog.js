@@ -221,14 +221,12 @@ export function connectionDialog(app, conn = null, { folderId = null, preset = n
       if (applied.has('credential_id')) { patch.set_credential = true; patch.credential_id = f.credential_id.value || null; }
       if (applied.has('favorite')) patch.favorite = f.favorite.checked;
       if (applied.has('style')) { patch.icon = styleIcon; patch.color = styleColor; }
-      const move = applied.has('folder_id');
+      if (applied.has('folder_id')) patch.folder_id = f.folder_id.value || null;
       const changes = Object.keys(patch.options).length || patch.set_credential || patch.favorite !== undefined
-        || applied.has('style');
-      if (!changes && !move) { toast('Henüz uygulanacak alan işaretlenmedi.', 'info'); return false; }
+        || applied.has('style') || applied.has('folder_id');
+      if (!changes) { toast('Henüz uygulanacak alan işaretlenmedi.', 'info'); return false; }
       if (!(await confirmDialog(`${bulk.ids.length} bağlantıya yalnız işaretlediğiniz ayarlar uygulansın mı?`, { okLabel: 'Uygula' }))) return false;
-      let count = bulk.ids.length;
-      if (changes) count = (await post('/api/connections/bulk', patch)).count;
-      if (move) count = (await post('/api/connections/bulk', { ...bulk.scope, action: 'move', folder_id: f.folder_id.value || null })).count;
+      const { count } = await post('/api/connections/bulk', patch);
       toast(`${count} bağlantı güncellendi.`, 'ok');
       await app.reloadTree();
       return true;

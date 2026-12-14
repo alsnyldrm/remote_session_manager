@@ -135,50 +135,9 @@
 </div>
 
 <div class="lock-screen" id="lockScreen">
-  <div class="vault-scene" aria-hidden="true">
-    <div class="vault-brand"><strong>RSM</strong><span>Remote Session Manager</span></div>
-    <div class="vault-secure"><i></i> Secure access</div>
-    <div class="vault-matrix">
-      <div class="vault-toolbar"><i></i><i></i><i></i><span>SSH&nbsp; / &nbsp;srv-edge-01</span><small>TCP :22</small></div>
-      <div class="vault-terminal-body">
-        <div class="vault-matrix-rain" id="vaultMatrix"></div>
-        <div class="vault-command-feed"></div>
-        <div class="vault-scan"></div>
-      </div>
-    </div>
-    <div class="vault-remote">
-      <div class="vault-toolbar"><span>RDP&nbsp; / &nbsp;workstation-02</span><small>1920 × 1080</small></div>
-      <div class="vault-desktop">
-        <div class="vault-monitor">
-          <div class="vault-monitor-title">System overview <span>— □ ×</span></div>
-          <div class="vault-monitor-body">
-            <div class="vault-monitor-stat">CPU utilization <strong>27%</strong></div>
-            <div class="vault-monitor-bars"></div>
-            <div class="vault-monitor-stat vault-memory">Memory <span>8.2 / 16 GB</span></div>
-            <div class="vault-monitor-track"><i></i></div>
-            <div class="vault-monitor-status">● System operational</div>
-          </div>
-        </div>
-        <div class="vault-connection-note">
-          <strong>Remote session established</strong>
-          <span>Encrypted channel · 24 ms</span>
-          <div class="vault-monitor-track"><i></i></div>
-        </div>
-        <div class="vault-taskbar"><i></i><i></i><i></i><i></i><span>08:42</span></div>
-      </div>
-    </div>
-    <div class="vault-protocol-links"><i></i><i></i></div>
-    <div class="vault-protocol-status vault-protocol-status--ssh"><i></i> SSH&nbsp; / &nbsp;Secure shell</div>
-    <div class="vault-protocol-status vault-protocol-status--rdp">Remote desktop&nbsp; / &nbsp;RDP <i></i></div>
-  </div>
   <section class="lock-card" id="lockCard" aria-labelledby="lockTitle" aria-describedby="lockText">
-    <div class="vault-emblem-scene" aria-hidden="true">
-      <span class="vault-emblem-ssh">SSH</span>
-      <div class="vault-emblem-orbit"><i></i></div>
-      <div class="lock-emblem" id="lockEmblem">
-        <svg class="ico"><use id="lockGlyph" href="#i-lock"/></svg>
-      </div>
-      <span class="vault-emblem-rdp">RDP</span>
+    <div class="lock-emblem" id="lockEmblem" aria-hidden="true">
+      <svg class="ico"><use id="lockGlyph" href="#i-lock"/></svg>
     </div>
     <h2 id="lockTitle">Kasa</h2>
     <p id="lockText">Çalışma alanı açılıyor…</p>
@@ -188,24 +147,18 @@
     </div>
     <form id="vaultForm" autocomplete="off" hidden novalidate>
       <label class="vault-field" for="vaultPassword">Kasa şifresi
-        <span class="vault-input-frame">
-          <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
-          <span class="vault-input-meter" aria-hidden="true"></span>
-        </span>
+        <input id="vaultPassword" type="password" maxlength="512" autocomplete="off" spellcheck="false">
       </label>
       <label class="vault-field" id="vaultConfirmField" hidden>Şifreyi tekrar girin
-        <span class="vault-input-frame">
-          <input id="vaultConfirm" type="password" maxlength="512" autocomplete="off" spellcheck="false">
-          <span class="vault-input-meter" aria-hidden="true"></span>
-        </span>
+        <input id="vaultConfirm" type="password" maxlength="512" autocomplete="off" spellcheck="false">
       </label>
       <div class="lock-error" id="lockError" role="alert"></div>
-      <button class="btn primary wide" type="submit" id="vaultSubmit">Kasayı Aç</button>
+      <button class="btn primary wide" type="submit" id="vaultSubmit">Kasayı aç</button>
     </form>
-    <div class="vault-lock-status" id="vaultVisualStatus" aria-hidden="true"><i></i><span>Kasa kilitli</span></div>
     <div class="lock-links">
       <button class="linkbtn" type="button" id="configOpen">Şifreli dosya aç…</button>
-      <button class="linkbtn" type="button" id="configCancel" hidden>Geri dön</button>
+      <button class="linkbtn" type="button" id="configCancel" hidden>Vazgeç</button>
+      <button class="linkbtn" type="button" id="vaultMore" hidden>Kasa seçenekleri…</button>
       <button class="linkbtn" type="button" id="lockForgot" hidden>Kasa şifremi unuttum</button>
     </div>
   </section>
@@ -218,7 +171,6 @@
 <script src="/static/js/vendor-addon-search.js"></script>
 <script src="/static/js/vendor-addon-web-links.js"></script>
 <script src="/static/js/vendor-addon-unicode11.js"></script>
-<script type="module" src="/static/js/vault-motion.js"></script>
 <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>

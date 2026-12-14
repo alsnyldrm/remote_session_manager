@@ -3,10 +3,16 @@ import { DEFAULT_PALETTES, PALETTE_STYLES } from '../renderer/static/js/palette-
 import { requireValue } from './errors.mjs';
 
 const fields = ['a', 'b', 'c', 'light', 'dark'];
-const limit = 200;
+const glassPalettes = DEFAULT_PALETTES.filter(({ style }) => style === 'glass');
+const limit = 200 + glassPalettes.length;
 export const validPaletteId = (id) => typeof id === 'string'
-  && /^(?:(?:gradient|metallic|solid)-[a-z]{3,12}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(id);
-export const palettesOf = (space) => space.palettes ?? DEFAULT_PALETTES;
+  && /^(?:(?:gradient|metallic|solid|glass)-[a-z]{3,12}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(id);
+export function palettesOf(space) {
+  if (space.palettes === undefined) return DEFAULT_PALETTES;
+  if (space.glass_palettes_added) return space.palettes;
+  const ids = new Set(space.palettes.map(({ id }) => id));
+  return [...space.palettes, ...glassPalettes.filter(({ id }) => !ids.has(id))];
+}
 
 function paletteData(id, value) {
   const error = 'Renk paleti geçersiz.';
@@ -22,6 +28,7 @@ function paletteData(id, value) {
 }
 
 export function validatePalettes(space) {
+  requireValue(space.glass_palettes_added == null || typeof space.glass_palettes_added === 'boolean', 'Renk paleti listesi geçersiz.');
   if (space.palettes === undefined) return;
   requireValue(Array.isArray(space.palettes) && space.palettes.length <= limit, 'Renk paleti listesi geçersiz.');
   const ids = new Set();
@@ -30,12 +37,13 @@ export function validatePalettes(space) {
     requireValue(!ids.has(row.id), 'Renk paleti kimliği yineleniyor.');
     ids.add(row.id);
   }
+  requireValue(palettesOf(space).length <= limit, 'Renk paleti listesi geçersiz.');
 }
 
 export function paletteOperation(doc, method, id, body) {
   const rows = structuredClone(palettesOf(doc.space));
   if (method === 'POST' && !id) {
-    requireValue(rows.length < limit, 'En fazla 200 renk paleti saklanabilir.');
+    requireValue(rows.length < limit, `En fazla ${limit} renk paleti saklanabilir.`);
     rows.push(paletteData(randomUUID(), body));
   } else {
     const i = rows.findIndex((row) => row.id === id);
@@ -48,6 +56,7 @@ export function paletteOperation(doc, method, id, body) {
     } else requireValue(false, 'Renk paleti işlemi geçersiz.');
   }
   doc.space.palettes = rows;
+  doc.space.glass_palettes_added = true;
   return { palettes: rows, active: doc.profile.prefs.ui_palette ?? null };
 }
 
@@ -62,7 +71,10 @@ export function mergePalettes(space, incoming) {
       changed = true;
     }
   }
-  requireValue(result.size <= limit, 'Aktarılan renk paletleri 200 kayıt sınırını aşıyor.');
-  if (changed) space.palettes = [...result.values()];
+  requireValue(result.size <= limit, `Aktarılan renk paletleri ${limit} kayıt sınırını aşıyor.`);
+  if (changed) {
+    space.palettes = [...result.values()];
+    space.glass_palettes_added = true;
+  }
   return changed;
 }

@@ -4,6 +4,7 @@ import { el, icon, openDialog, formDialog, confirmDialog, toast, fmtDate, pickFi
 import { DEFAULT_SCHEMES, FONTS, schemeTheme } from './schemes.js';
 import { credentialManager, credentialsFor } from './credentials.js';
 import { sshKeySelect } from './ssh-keys.js';
+import { folderOptions } from './connection-dialog.js';
 
 const AUTH = { password: 'Parola', publickey: 'SSH anahtarı', keyboard: 'Klavye etkileşimli', ask: 'Bağlanırken parola sor' };
 const HOST_KEY_POLICIES = [
@@ -150,10 +151,10 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     field(p, 'host', 'Ana makine', el('input', { value: s.host, class: 'mono' }));
   } else p.append(hint(`Kapsam: ${folderName || 'Seçili Oturumlar'}. ${bulkIds.length} mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.`));
   field(p, 'port', 'SSH2 portu', number(s.port, 1, 65535));
+  const folder = bulk ? common((row) => row.folder_id || '', '') : s.folder_id;
+  field(p, 'folder_id', bulk ? 'Klasöre taşı' : 'Klasör',
+    choose(folderOptions().map(({ value, label }) => [value, label]), folder));
   if (!bulk) {
-    const folders = [['', 'Tüm Oturumlar (kök)']];
-    const walk = (id, depth) => state.tree.folders.filter((x) => (x.parent_id || '') === id).forEach((x) => { folders.push([x.id, `${'  '.repeat(depth)}${x.name}`]); walk(x.id, depth + 1); }); walk('', 0);
-    field(p, 'folder_id', 'Klasör', choose(folders, s.folder_id || ''));
     field(p, 'description', 'Açıklama', el('textarea', { rows: 3, value: s.description || '' }));
     field(p, 'favorite', 'Sık kullanılan', check(s.favorite));
     field(p, 'color', 'Sekme renk etiketi', choose([['', 'Varsayılan'], ['#ad3042', 'Bordo'], ['#e0a15c', 'Altın'], ['#5fbf8e', 'Yeşil'], ['#62c7d7', 'Turkuaz'], ['#7aa7ff', 'Mavi'], ['#b27bea', 'Mor']], s.color || ''));
@@ -436,6 +437,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
       for (const k of ['port','username','auth_method','key_id','jump_session_id','clear_password']) {
         if (bulkApplied.has(k) && !f[k].matches(':disabled')) patch[k] = read(f[k]);
       }
+      if (bulkApplied.has('folder_id')) patch.folder_id = f.folder_id.value || null;
       if (chosenScript && bulkApplied.has('login_script_name')) Object.assign(patch, chosenScript);
       if (bulkApplied.has('login_script_parameters')) patch.login_script_parameters = f.login_script_parameters.value;
       if (bulkApplied.has('login_rules')) patch.login_rules = rules.value();

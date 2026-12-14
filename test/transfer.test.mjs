@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { normalizeBurgundyPalette } from '../src/shell/palettes.mjs';
+import { paletteOperation, palettesOf, validatePalettes } from '../src/palettes.mjs';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -294,6 +295,22 @@ test('tek aktarım akışı dosya türünü tanır ve karma listeyi tekrar içe 
 
   await post(vault, 'connections/bulk', { action: 'update', ids: sessions.slice(0, 2).map((conn) => conn.id), folder_id: null, favorite: true });
   assert.deepEqual(vault.doc.space.connections.slice(0, 2).map(({ folder_id, favorite }) => [folder_id, favorite]), [[null, true], [null, true]]);
+  await post(vault, 'sessions/bulk', { action: 'update', ids: [sessions[1].id, sessions[2].id], folder_id: ssh.id });
+  assert.deepEqual(vault.doc.space.connections.slice(0, 3).map(({ folder_id }) => folder_id), [null, ssh.id, ssh.id]);
+});
+
+test('cam paletleri eski özel görünüm kataloğuna eklenir ve silme kalıcıdır', () => {
+  const original = { id: 'e48f5f42-37f6-4866-b266-edb54d501585', name: 'Özel palet', style: 'solid', a: '#102038', b: '#123456', c: '#042345', dark: '#88aaff', light: '#112255' };
+  const doc = { space: { palettes: [original], connections: [] }, profile: { prefs: { ui_palette: original.id } } };
+  validatePalettes(doc.space);
+  assert.deepEqual(palettesOf(doc.space)[0], original);
+  const glass = palettesOf(doc.space).filter(({ style }) => style === 'glass');
+  assert.equal(new Set(glass.map(({ id }) => id)).size, 10);
+  paletteOperation(doc, 'DELETE', glass[0].id);
+  const reopened = JSON.parse(JSON.stringify(doc));
+  validatePalettes(reopened.space);
+  assert.deepEqual(palettesOf(reopened.space), [original, ...glass.slice(1)]);
+  assert.equal(reopened.profile.prefs.ui_palette, original.id);
 });
 
 test('özel palet RDP ve SSH bağlantılarıyla taşınır ve silinince atamalar temizlenir', async (t) => {

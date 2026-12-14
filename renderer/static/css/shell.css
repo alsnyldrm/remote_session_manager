@@ -145,11 +145,6 @@
 .session-browser { display: flex; flex-direction: column; height: min(650px, 68dvh); gap: 9px; min-height: 0; }
 .browser-toolbar { display: flex; flex-wrap: wrap; gap: 5px; }
 .browser-toolbar .btn { padding: 0 8px; }
-.browser-address { display: flex; align-items: center; min-width: 0; gap: 5px; border: 1px solid var(--border); border-radius: 4px; }
-.browser-breadcrumbs { display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; overflow-x: auto; white-space: nowrap; }
-.browser-breadcrumbs button { border: 0; background: none; color: var(--text); padding: 5px 3px; }
-.browser-breadcrumbs button:hover { color: var(--primary); }
-.browser-search { flex: none; }
 .browser-content { min-height: 120px; flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
 .browser-table { min-width: 840px; }
 .browser-table thead { position: sticky; top: 0; z-index: 1; }

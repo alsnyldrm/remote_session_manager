@@ -105,8 +105,11 @@ export function selectWorkspace(source, selection, csv = false) {
   };
   if (!csv && space.palettes !== undefined) {
     const paletteIds = new Set(connections.map((row) => row.palette_id).filter(Boolean));
-    if (settings || paletteIds.size) picked.doc.space.palettes = structuredClone(settings
-      ? space.palettes : space.palettes.filter((palette) => paletteIds.has(palette.id)));
+    if (settings || paletteIds.size) {
+      const catalog = palettesOf(space);
+      picked.doc.space.palettes = structuredClone(settings ? catalog : catalog.filter((palette) => paletteIds.has(palette.id)));
+      picked.doc.space.glass_palettes_added = true;
+    }
   }
   if (!csv && space.terminal_palettes !== undefined) {
     const ids = new Set(connections.map((row) => row.options.color_scheme).filter(Boolean));
@@ -160,7 +163,7 @@ export function mergeWorkspace(target, source, selected) {
   const paletteIds = new Set(selected.doc.space.connections.map((row) => row.palette_id).filter(Boolean));
   if (selected.transfer.settings && nextProfile.prefs.ui_palette) paletteIds.add(nextProfile.prefs.ui_palette);
   const incoming = selected.transfer.settings && selected.doc.space.palettes !== undefined
-    ? selected.doc.space.palettes : palettesOf(selected.doc.space).filter((row) => paletteIds.has(row.id));
+    ? palettesOf(selected.doc.space) : palettesOf(selected.doc.space).filter((row) => paletteIds.has(row.id));
   const changedPalettes = mergePalettes(doc.space, incoming);
   const changedTerminalPalettes = mergeTerminalPalettes(doc.space, selected.doc.space.terminal_palettes, selected.transfer.settings);
   if (changedTerminalPalettes && selected.transfer.settings) result.settings = true;

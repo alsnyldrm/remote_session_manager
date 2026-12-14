@@ -11,12 +11,13 @@ const HUES = [
   ['olive', 'Zeytin', '#5c642b', '#c5ce89', '#181c0a', '#343a1a', '#242c14'],
 ];
 
-export const PALETTE_STYLES = { gradient: 'Geçişli', metallic: 'Metalik', solid: 'Düz' };
+export const PALETTE_STYLES = { gradient: 'Geçişli', metallic: 'Metalik', solid: 'Düz', glass: 'Cam' };
 export const DEFAULT_PALETTES = Object.keys(PALETTE_STYLES).flatMap((style) =>
   HUES.map(([id, name, light, dark, a, b, c]) => ({ id: style + '-' + id, name, style, light, dark, a, b, c })));
 
 export function paletteChrome({ style, a, b, c }) {
   if (style === 'solid') return a;
   if (style === 'metallic') return `linear-gradient(115deg, ${a}, ${b} 34%, #47505d 49%, ${b} 57%, ${a})`;
+  if (style === 'glass') return `linear-gradient(180deg, #ffffff25, #ffffff08 46%, transparent 50%, #00000016), radial-gradient(ellipse at 25% 0%, color-mix(in srgb, ${b}, white 15%), transparent 72%), linear-gradient(110deg, ${a}, ${b}, ${c})`;
   return `linear-gradient(105deg, ${a}, ${b} 60%, ${c})`;
 }

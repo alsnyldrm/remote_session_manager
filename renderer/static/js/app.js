@@ -72,11 +72,12 @@ class App {
     applyPersonalization();
     $('vaultForm').addEventListener('submit', (event) => { event.preventDefault(); void this.submitVault(); });
     $('configOpen').addEventListener('click', () => this.chooseConfig());
-    $('configCancel').addEventListener('click', () => this.showLock(this.lockChoices ? 'found' : this.modeOf(this.vaultStatus)));
+    $('configCancel').addEventListener('click', () => this.showLock(this.modeOf(this.vaultStatus)));
+    $('vaultMore').addEventListener('click', () => this.showLock('found'));
     $('vaultContinue').addEventListener('click', () => this.showLock(this.vaultStatus.has_vault ? 'unlock' : 'restore'));
     $('vaultNew').addEventListener('click', () => this.showLock('new'));
     $('lockForgot').addEventListener('click', () => this.forgotPassword());
-    $('vaultForm').addEventListener('input', (event) => this.vaultInput(event.target));
+    $('vaultForm').addEventListener('input', () => this.vaultInput());
     this.version = st.version;
     $('stVersion').textContent = `Sürüm ${st.version}`;
     this.connectPresence(st);
@@ -86,8 +87,7 @@ class App {
       await this.start();
       this.revealWorkspace();
     } else {
-      this.lockChoices = st.has_vault || st.has_local_backup;
-      this.showLock(this.lockChoices ? 'found' : 'setup', this.lockChoices ? null : VAULT_LOCK_MESSAGES[st.lock_reason]);
+      this.showLock(this.modeOf(st), VAULT_LOCK_MESSAGES[st.lock_reason]);
     }
   }
 
@@ -182,7 +182,7 @@ class App {
     this.refitAll();
     const titles = {
       found: 'Kasa yedeği bulundu', setup: 'Kasa şifresi oluşturun', new: 'Yeni kasa oluştur',
-      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasanın kilidini aç',
+      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasa kilitli',
     };
     const copy = {
       found: 'Belgeler’deki şifreli çalışma alanından devam edin veya yeni bir kasa oluşturun.',
@@ -194,14 +194,15 @@ class App {
         : 'Bulunan şifreli yedek korunacak. En az 12 karakterli bir şifre belirleyin.',
       restore: 'Yedek alınırken kullanılan kasa şifresini girin.',
       import: 'Dosyanın kasa şifresini girin.',
-      unlock: 'Oturumlarına erişmek için kasa şifreni gir.',
+      unlock: 'Çalışma alanını açmak için kasa şifrenizi girin.',
     };
     $('lockTitle').textContent = titles[mode];
     $('lockText').textContent = message || copy[mode];
-    $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı Aç';
+    $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı aç';
     $('vaultConfirmField').hidden = !create;
     $('configOpen').hidden = opening || mode === 'new';
-    $('configCancel').hidden = !(opening || (!found && this.lockChoices));
+    $('configCancel').hidden = !(opening || mode === 'new' || (found && this.vaultStatus.has_vault));
+    $('vaultMore').hidden = mode !== 'unlock';
     $('lockForgot').hidden = mode !== 'unlock';
     $('lockError').textContent = this.vaultStatus?.password_locked_until
       ? 'Çok fazla hatalı deneme yapıldı. Tekrar denemeden önce bekleyin.' : '';
@@ -216,7 +217,7 @@ class App {
     this.lockBusy = busy;
     for (const control of $('vaultForm').elements) control.disabled = busy;
     $('lockForgot').disabled = $('configOpen').disabled = $('configCancel').disabled = busy;
-    $('vaultContinue').disabled = $('vaultNew').disabled = busy;
+    $('vaultContinue').disabled = $('vaultNew').disabled = $('vaultMore').disabled = busy;
     $('vaultForm').setAttribute('aria-busy', String(busy));
   }
 
@@ -226,9 +227,6 @@ class App {
 
   vaultFeedback(state) {
     $('lockCard').dataset.feedback = state;
-    $('vaultVisualStatus').querySelector('span').textContent = {
-      idle: 'Kasa kilitli', checking: 'Kasa doğrulanıyor', success: 'Kasa açıldı', error: 'Kasa açılamadı',
-    }[state];
     $('lockGlyph').setAttribute('href', state === 'success' ? '#i-check' : state === 'error' ? '#i-warning' : '#i-lock');
   }
 
@@ -238,22 +236,15 @@ class App {
     return element.animate(frames, { duration, easing: 'cubic-bezier(.2, .65, .3, 1)' });
   }
 
-  vaultInput(field) {
+  vaultInput() {
     $('lockError').textContent = '';
     this.vaultFeedback('idle');
-    const meter = field.closest('.vault-input-frame')?.querySelector('.vault-input-meter');
-    if (meter) this.pulseVault(meter, [
-      { transform: 'scaleX(.1)', opacity: .9 },
-      { transform: 'scaleX(1)', opacity: .6, offset: .66 },
-      { transform: 'scaleX(1)', opacity: 0 },
-    ], 300);
   }
 
   revealWorkspace() {
     $('lockScreen').hidden = true;
     $('app').inert = false;
     this.lockMode = null;
-    this.lockChoices = false;
     this.refreshPalette();
     void this.refreshVaultClock();
     this.refitAll();
@@ -344,7 +335,6 @@ class App {
       await post('/api/vault/reset', { confirm: v.confirm });
       this.closeAll(true);
       this.vaultStatus = await get('/api/vault/status');
-      this.lockChoices = false;
       this.showLock('setup');
     } catch (e) { toast(e.message, 'err'); }
   }
@@ -1166,31 +1156,72 @@ class App {
     if (conns.every((c) => c.protocol === 'ssh')) {
       return sessionDialog(this, null, { bulkIds: ids, folderName: label });
     }
-    const keep = { value: '__keep', label: 'Mevcut ayarı koru' };
-    const field = (name, label, options) => ({ name, label, type: 'select', value: keep.value, options: [keep, ...options] });
-    const fields = [
-      field('folder_id', 'Klasör', folderOptions()),
-      field('favorite', 'Sık kullanılan', [{ value: 'yes', label: 'Ekle' }, { value: 'no', label: 'Çıkar' }]),
-      field('color_scheme', 'Terminal renk paleti', [{ value: '', label: 'Genel terminal paleti' },
-        ...(state.terminalPalettes ?? DEFAULT_SCHEMES).map(({ id, name }) => ({ value: id, label: name }))]),
-    ];
+    const nav = el('nav', { class: 'props-nav', 'aria-label': 'Toplu bağlantı ayarları' });
+    const panel = el('div', { class: 'props-panel' });
+    const fields = [];
+    const field = (grid, name, title, choices) => {
+      const id = `mixed-bulk-${name}-${crypto.randomUUID()}`;
+      const apply = el('input', { type: 'checkbox', 'aria-label': `${title} alanını uygula` });
+      const input = el('select', { id }, ...choices.map(({ value, label }) => el('option', { value }, label)));
+      input.addEventListener('change', () => { apply.checked = true; });
+      fields.push({ name, apply, input });
+      grid.append(el('div', { class: 'property-label' }, apply, el('label', { for: id }, title)), input);
+    };
+    const addPage = (title, glyph, node) => {
+      const tab = el('button', { type: 'button', onclick: show }, icon(glyph), title);
+      function show() {
+        for (const button of nav.children) {
+          button.classList.toggle('active', button === tab);
+          button.setAttribute('aria-current', button === tab ? 'page' : 'false');
+        }
+        panel.replaceChildren(el('h3', {}, icon(glyph), title), node);
+        panel.scrollTop = 0;
+      }
+      nav.append(tab);
+      if (nav.children.length === 1) show();
+    };
+    const general = el('div', { class: 'form-grid' }, el('p', { class: 'hint full' },
+      `${ids.length} bağlantı seçili. Yalnızca işaretlediğiniz alanlar uygulanır.`));
+    field(general, 'folder_id', 'Klasöre taşı', folderOptions());
+    field(general, 'favorite', 'Sık kullanılan', [{ value: 'yes', label: 'Ekle' }, { value: 'no', label: 'Çıkar' }]);
+    addPage('Bağlantı', 'server', general);
     if (conns.every((c) => c.protocol !== 'serial')) {
-      fields.push(field('credential_id', 'Kimlik bilgisi', [{ value: '', label: 'Atamayı kaldır' },
+      const credentials = el('div', { class: 'form-grid' });
+      field(credentials, 'credential_id', 'Kimlik bilgisi', [{ value: '', label: 'Atamayı kaldır' },
         ...state.credentials.filter((c) => !c.protocol || conns.every((item) => (item.protocol || 'rdp') === c.protocol))
-          .map((c) => ({ value: c.id, label: c.name }))]));
+          .map((c) => ({ value: c.id, label: c.name }))]);
+      addPage('Kimlik Bilgisi', 'key', credentials);
     }
-    const value = await formDialog({ title: `${label} — Toplu Özellikler (${ids.length})`, icon: 'layers',
-      width: 540, fields, okLabel: 'Uygula' });
-    if (!value) return;
-    const patch = {};
-    if (value.folder_id !== keep.value) patch.folder_id = value.folder_id || null;
-    if (value.favorite !== keep.value) patch.favorite = value.favorite === 'yes';
-    if (value.color_scheme !== keep.value) patch.options = { color_scheme: value.color_scheme };
-    if (value.credential_id !== undefined && value.credential_id !== keep.value) {
-      patch.set_credential = true;
-      patch.credential_id = value.credential_id || null;
+    if (conns.some((c) => c.protocol === 'ssh' || c.protocol === 'serial')) {
+      const appearance = el('div', { class: 'form-grid' });
+      field(appearance, 'color_scheme', 'Terminal renk paleti', [{ value: '', label: 'Genel terminal paleti' },
+        ...(state.terminalPalettes ?? DEFAULT_SCHEMES).map(({ id, name }) => ({ value: id, label: name }))]);
+      addPage('Görünüm', 'palette', appearance);
     }
-    if (Object.keys(patch).length) await this.bulkConn(conns, patch);
+    for (const [protocol, glyph] of [['ssh', 'terminal'], ['rdp', 'monitor']]) {
+      const group = conns.filter((c) => (c.protocol ?? 'rdp') === protocol);
+      if (!group.length) continue;
+      const title = protocol.toUpperCase();
+      const open = el('button', { type: 'button', class: 'btn', onclick: () => this.editMany(group, { label: title }) },
+        icon(glyph), `${title} özelliklerini aç…`);
+      addPage(`${title} (${group.length})`, glyph, open);
+    }
+    const dialog = openDialog({ title: `${label} — Özellikler (${ids.length})`, icon: 'props', width: 1000,
+      body: el('div', { class: 'props session-properties' }, nav, panel),
+      buttons: [{ label: 'İptal' }, { label: 'Uygula', primary: true, onClick: async () => {
+        const patch = {};
+        for (const { name, apply, input } of fields) {
+          if (!apply.checked) continue;
+          if (name === 'favorite') patch.favorite = input.value === 'yes';
+          else if (name === 'color_scheme') patch.options = { color_scheme: input.value };
+          else patch[name] = input.value || null;
+        }
+        if (!Object.keys(patch).length) { toast('Henüz bir alan işaretlenmedi.', 'info'); return false; }
+        if (Object.hasOwn(patch, 'credential_id')) patch.set_credential = true;
+        if (!(await confirmDialog(`${ids.length} bağlantıya işaretlediğiniz ayarlar uygulansın mı?`, { okLabel: 'Uygula' }))) return false;
+        await this.bulkConn(conns, patch);
+      } }] });
+    dialog.body.style.padding = '0';
   }
 
   async bulkConn(conns, patch) {

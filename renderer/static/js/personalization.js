@@ -12,6 +12,7 @@ export function applyPersonalization(p = state.prefs) {
   root.dataset.theme = dark ? 'dark' : 'light';
   const fallback = DEFAULT_PALETTES[0];
   const palette = paletteById(p.ui_palette) || paletteById(fallback.id) || fallback;
+  root.dataset.paletteStyle = palette.style;
   const main = dark ? palette.dark : palette.light;
   root.style.setProperty('--primary', main);
   root.style.setProperty('--primary-soft', `color-mix(in srgb, ${main} 14%, transparent)`);
