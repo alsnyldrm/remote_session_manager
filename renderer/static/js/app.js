@@ -579,7 +579,6 @@ class App {
     $('profileBtn').addEventListener('click', (e) => {
       showDropdown(e.currentTarget, [
         { label: tx('Profil'), icon: 'user', action: () => profileDialog(this) },
-        { label: tx('Dil'), icon: 'globe', action: () => profileDialog(this, 'language') },
         '-',
         { label: tx('Açık tema'), checked: state.prefs.theme === 'light', action: () => this.setChromePrefs({ theme: 'light' }) },
         { label: tx('Koyu tema'), checked: state.prefs.theme !== 'light', action: () => this.setChromePrefs({ theme: 'dark' }) },

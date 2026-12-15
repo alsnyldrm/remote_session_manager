@@ -57,7 +57,7 @@ function profilePicture(setAvatar) {
     el('p', { class: 'hint' }, tx('Yerel hazır portreler')), presets);
 }
 
-export function profileDialog(app, initial = 'picture') {
+export function profileDialog(app) {
   const lockView = app.lockView;
   const setAvatar = (avatar) => { if (app.lockView === lockView) app.setAvatar(avatar); };
   const draft = { ...state.prefs };
@@ -93,7 +93,7 @@ export function profileDialog(app, initial = 'picture') {
     el('label', { for: 'profileLanguage' }, tx('Uygulama dili')), language,
     el('p', { class: 'hint full' }, tx('Açık sekmeler varsa dil bir sonraki açılışta değişir.')));
   settingsWindow({
-    title: tx('Profil'), icon: 'user', initial,
+    title: tx('Profil'), icon: 'user', initial: 'picture',
     pages: {
       language: { title: tx('Dil'), icon: 'globe', node: languagePage },
       picture: { title: tx('Profil resmi'), icon: 'user', node: picture },

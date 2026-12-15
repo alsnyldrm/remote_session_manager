@@ -1,7 +1,7 @@
 {
   "name": "remote-session-manager",
   "productName": "Remote Session Manager",
-  "version": "1.4.38",
+  "version": "1.4.39",
   "description": "Windows için yerel, şifreli RDP ve SSH oturum yöneticisi",
   "author": "Remote Session Manager",
   "private": true,
