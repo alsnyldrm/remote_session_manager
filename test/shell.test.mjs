@@ -24,8 +24,8 @@ import { parseAddress } from '../renderer/static/js/address.js';
 const password='Yalnız test kasası için şifre';
 const full={connections:'all',credentials:'all',folders:'all',settings:true,passwords:true,avatar:false};
 async function vault(t){const dir=await mkdtemp(path.join(os.tmpdir(),'rsm-shell-test-')),store=await FileStore.initialize(path.join(dir,'secure'));let sessions;const service=new LocalService(store,'test',{lock:()=>sessions?.lock()});await service.request('POST','/api/vault/setup',{password});t.after(async()=>{sessions?.lock();service.lock('manual');await service.queue;await store.auditQueue;await rm(dir,{force:true,recursive:true});});return {service,dir,store,attach:r=>{sessions=r;}};}
-function bridge(t,area,{accept=true,serial,dialogs}={}){
- const events=[];const runtime=new TerminalSessions(area.service,{serial,dialogs,send:event=>{events.push(event);if(event.t==='data')void runtime.command('ack',{id:event.id,generation:event.generation,sequence:event.sequence}).catch(()=>{});
+function bridge(t,area,{accept=true,serial,dialogs,logDirectoryFile}={}){
+ const events=[];const runtime=new TerminalSessions(area.service,{serial,dialogs,logDirectoryFile,send:event=>{events.push(event);if(event.t==='data')void runtime.command('ack',{id:event.id,generation:event.generation,sequence:event.sequence}).catch(()=>{});
    if(event.t==='hostkey')void runtime.command('reply',{id:event.id,generation:event.generation,request_id:event.request_id,accept,save:accept}).catch(()=>{});
    if(event.t==='prompt')void runtime.command('reply',{id:event.id,generation:event.generation,request_id:event.request_id,answers:event.title==='SSH kullanıcı adı'?['tester']:event.title==='SSH klavye doğrulaması'?['111111']:['fixture-only-password'],save:false}).catch(()=>{});
  }});area.attach(runtime);t.after(()=>runtime.finish());return {runtime,events};
@@ -433,9 +433,53 @@ test('serial ayarları, Türkçe kodlama, sinyaller ve kilit sonrası girdi enge
 test('terminal kaydı yalnız açık onayla ve şifreli yazılır; özel anahtar dışa aktarımı kasa şifresini doğrular',async t=>{
  const server=await sshFixture(t),area=await vault(t),file=path.join(area.dir,'record.rsmlog'),{runtime,events}=bridge(t,area,{dialogs:{save:async()=>file,open:async()=>file}});await openShell(area,runtime,server.port);await until(()=>events.find(e=>e.t==='connected'));
  const body={id:'shell-1',generation:1,confirm:true,name:'record',content:'session-content-fixture'};
- await assert.rejects(runtime.command('save-log',body));await runtime.command('authorize-log',{id:'shell-1',generation:1,confirm:true});await runtime.command('save-log',body);const bytes=await readFile(file);assert.ok(!bytes.includes('session-content-fixture'));assert.equal((await runtime.command('read-log')).content,'session-content-fixture');
+ await assert.rejects(runtime.command('save-log-buffer',body));await runtime.command('authorize-log-buffer',{id:'shell-1',generation:1,confirm:true});await runtime.command('save-log-buffer',body);const bytes=await readFile(file);assert.ok(!bytes.includes('session-content-fixture'));assert.equal((await runtime.command('read-log')).content,'session-content-fixture');
  const key=await area.service.request('POST','/api/keys/generate',{name:'key',type:'ed25519'});await assert.rejects(area.service.request('POST','/api/keys/'+key.id+'/export',{pin:'incorrect password',passphrase:password}),{status:403});const exported=await area.service.request('POST','/api/keys/'+key.id+'/export',{pin:password,passphrase:password});assert.match(exported,/BEGIN ENCRYPTED PRIVATE KEY/);
  const selected=path.join(area.dir,'full.rsmcfg');await area.service.exportTransfer(area.service.acquire(),selected,'rsmcfg',{selection:full,password});const imported=await area.store.unlock(password,await readFile(selected));validateTransferWorkspace(imported);imported.key.fill(0);imported.fileKey.fill(0);
+});
+
+test('terminal günlüğü kayıtlı hedefi, makro sırasını ve şifreleme tercihini iletişim kutusu açmadan uygular', async (t) => {
+  const area = await vault(t);
+  const server = await sshFixture(t);
+  const chosen = await mkdtemp(path.join(area.dir, 'hedef-'));
+  const logDirectoryFile = path.join(area.dir, 'device-directory.json');
+  const first = bridge(t, area, { logDirectoryFile, dialogs: { directory: async () => chosen } });
+  await first.runtime.command('choose-log-directory');
+  first.runtime.lock();
+
+  let displayed = 0;
+  let encryptedFile;
+  const { runtime, events } = bridge(t, area, { logDirectoryFile, dialogs: {
+    save: async () => { displayed++; },
+    open: async () => encryptedFile,
+  } });
+  const entry = await openShell(area, runtime, server.port, { name: 'Cihaz.01', options: {
+    host_key_policy: 'accept', log_enabled: true, log_destination: 'directory',
+    log_directory: '%device_name%', log_template: '%device_name%-%date%-%time%', log_extension: '',
+  } });
+  const id = 'shell-1';
+  await until(() => events.find((event) => event.t === 'data'));
+  await area.service.request('PUT', '/api/sessions/' + entry.id, {
+    options: { log_template: '%device_name%-%time%-%date%' },
+  });
+  const plain = await runtime.command('save-log', { id, generation: 1 });
+  assert.match(plain.name, /^Cihaz\.01-\d\d-\d\d-\d\d-\d{4}-\d\d-\d\d\.log$/);
+  assert.equal(await readFile(path.join(chosen, 'Cihaz.01', plain.name), 'utf8'), 'READY>');
+  await area.service.request('PUT', '/api/sessions/' + entry.id, {
+    options: { log_encrypted: true, log_template: 'Sabit', log_extension: 'txt', log_destination: 'logs' },
+  });
+  for (const generation of [2, 3]) {
+    await runtime.command('open', { id, generation, connection_id: entry.id });
+    await until(() => events.find((event) => event.generation === generation && event.t === 'data'));
+    const encrypted = await runtime.command('save-log', { id, generation });
+    assert.equal(encrypted.name, generation === 2 ? 'Sabit.rsmlog' : 'Sabit-2.rsmlog');
+    encryptedFile = path.join(area.store.logsDirectory, 'Cihaz.01', encrypted.name);
+    const bytes = await readFile(encryptedFile);
+    assert.equal(bytes.subarray(0, 8).toString(), 'RSMLOG01');
+    assert.ok(!bytes.includes('READY>'));
+    assert.equal((await runtime.command('read-log')).content, 'READY>');
+  }
+  assert.equal(displayed, 0);
 });
 
 test('PuTTY PPK v2/v3 anahtarları bellekte doğrulanır; değiştirilmiş MAC ve yanlış parola reddedilir',async()=>{

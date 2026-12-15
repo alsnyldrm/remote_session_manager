@@ -342,7 +342,7 @@ export class RdpSessions {
           driveRoot = await realpath(selection.filePaths[0]).catch(() => {
             throw new UserError(400, 'Seçilen aktarım klasörü açılamadı.');
           });
-          const privateRoot = await realpath(path.dirname(path.dirname(this.recordings)));
+          const privateRoot = await realpath(path.dirname(this.service.store.directory));
           const inside = (parent, child) => {
             const relative = path.relative(parent, child);
             return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));

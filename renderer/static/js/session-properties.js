@@ -388,11 +388,20 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   option(p, 'bell', 'Terminal zili', choose([['','Genel ayarı kullan'], ['none','Kapalı'], ['visual','Görsel'], ['sound','Sesli']], o.bell));
   p = page('logging', 'Oturum Günlüğü', 'record', 'advanced');
   option(p, 'log_enabled', 'Bağlantıda günlüğü başlat', check(o.log_enabled));
-  option(p, 'log_destination', 'Kayıt yeri', choose([['download','Şifreli dosya (.rsmlog)'], ['directory','Yerel kayıt hedefi']], o.log_destination));
-  p.append(el('label', {}, 'Yerel klasör'), button('Klasör seç…', async () => { if (await app.chooseLogDirectory()) f.log_destination.value = 'directory'; }, 'folder-open'));
+  const encryptedLog = (row) => row.options?.log_encrypted ?? (row.options?.log_enabled === true);
+  option(p, 'log_encrypted', 'Şifreli kaydet', check(bulk ? common(encryptedLog, false) : session ? encryptedLog(s) : false));
+  option(p, 'log_destination', 'Kayıt yeri', choose([['logs','Belgeler / Logs'], ['directory','Yerel kayıt hedefi']], o.log_destination === 'directory' ? 'directory' : 'logs'));
+  p.append(el('label', {}, 'Yerel klasör'), button('Klasör seç…', async () => {
+    try {
+      if (!await app.chooseLogDirectory()) return;
+      f.log_destination.value = 'directory';
+      f.log_destination.dispatchEvent(new Event('change'));
+    } catch (error) { toast(error.message, 'err'); }
+  }, 'folder-open'));
   option(p, 'log_directory', 'Alt klasör', el('input', { value: o.log_directory || '', maxlength: 240 }));
   option(p, 'log_template', 'Dosya adı', el('input', { value: o.log_template, maxlength: 240 }));
-  p.append(hint('Makrolar: %device_name%, %date%, %time%, %year%, %month%, %day%. Kayıt açık onaydan sonra bellekte tutulur, durdurulunca seçtiğiniz konuma şifreli .rsmlog olarak yazılır.'));
+  option(p, 'log_extension', 'Dosya uzantısı', el('input', { value: o.log_extension || '', placeholder: '.log', maxlength: 13, pattern: '(?:\\.?[a-zA-Z0-9]{1,12})?' }));
+  p.append(hint('Makrolar: %device_name%, %date%, %time%, %year%, %month%, %day%. Uzantı boşsa .log kullanılır. Şifreli günlükler .rsmlog olarak kaydedilir. Yerel klasör seçilmemişse kayıt Belgeler / Logs klasörüne gider.'));
   p = page('transfer', 'Dosya Aktarımı', 'sftp');
   p.append(hint('Dosya aktarımı SFTP ile; metin dosyaları Dosya → Metin Dosyası Gönder ile satır satır gönderilir. RDP ve serial bağlantıları aynı bağlantı yöneticisindeki Yeni Bağlantı penceresinden eklenir. X11 ve X/Y/ZMODEM kullanılmaz.'));
 

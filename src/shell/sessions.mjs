@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
-import { open, rm, stat, mkdir } from 'node:fs/promises';
+import { open, rm, stat, mkdir, realpath, lstat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Transform, Readable } from 'node:stream';
 import path from 'node:path';
@@ -13,10 +13,13 @@ import { seal, open as unseal } from '../crypto.mjs';
 import { atomicWrite, readBounded } from '../store.mjs';
 import { quickSshConnection, workspace } from '../workspace.mjs';
 import { requireValue, UserError } from '../errors.mjs';
+import { logPath } from '../../renderer/static/js/log-path.js';
 import { fingerprint, privateKey, shellSpace, trustHost, parsedPrivate } from './data.mjs';
-import { ALGORITHMS, integer, text } from './options.mjs';
+import { ALGORITHMS, integer, shellOptions, text } from './options.mjs';
 
 const MAX_TEXT=2*1024*1024;
+const MAX_LOG_BYTES = 20 * 1024 * 1024;
+const LOG_ESCAPE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_][^\x1b]*\x1b\\|[@-Z\\-_]|[()*+][0-9A-Za-z])/g;
 const HOST_KEY_ALGORITHMS = ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'rsa-sha2-512', 'rsa-sha2-256'];
 const HOST_KEY_FORMAT_ERROR = 'Handshake failed: no matching host key format';
 const callback=(target,name,...args)=>new Promise((resolve,reject)=>target[name](...args,(err,...values)=>err?reject(err):resolve(values.length>1?values:values[0])));
@@ -34,8 +37,10 @@ function remotePath(value) {text(value,4096,true);return path.posix.normalize(va
 function dims(body) {return {cols:integer(Number(body.cols??80),2,1000),rows:integer(Number(body.rows??24),1,500)};}
 
 export class TerminalSessions {
-  constructor(service,{send,dialogs={},serial=SerialPort,client=()=>new ssh2.Client()}={}) {
+  constructor(service,{send,dialogs={},serial=SerialPort,client=()=>new ssh2.Client(),logDirectoryFile}={}) {
     this.service=service;this.send=send||(()=>{});this.dialogs=dialogs;this.serial=serial;this.client=client;this.sessions=new Map();this.previews=new Map();this.logging=new Map();
+    this.logDirectoryFile=logDirectoryFile;
+    this.logQueue=Promise.resolve();
   }
   get connectedCount(){return [...this.sessions.values()].filter(r=>r.status==='connected'||r.status==='connecting').length;}
   guard(r){this.service.tick();requireValue(!r.closed&&this.sessions.get(r.id)===r&&this.service.same(r.token),'Kasa kilitli veya oturum kapalı.',423);}
@@ -45,7 +50,15 @@ export class TerminalSessions {
     requireValue(body&&typeof body==='object'&&!Array.isArray(body),'Terminal isteği geçersiz.');
     const token=this.service.acquire();
     if(action==='serial-list')return this.serial.list();
-    if(action==='choose-log-directory'){const directory=await this.dialogs.directory?.();requireValue(this.service.same(token),'Kasa kilitlendi.',423);if(directory)this.logDirectory={directory,token};return directory?{name:path.basename(directory)}:null;}
+    if(action==='choose-log-directory'){
+      const directory=await this.dialogs.directory?.();
+      const guard=()=>requireValue(this.service.same(token),'Kasa kilitlendi.',423);
+      guard();
+      if(!directory)return null;
+      if(this.logDirectoryFile)await atomicWrite(this.logDirectoryFile,JSON.stringify(directory),guard);
+      this.logDirectory=directory;
+      return {name:path.basename(directory)};
+    }
     if(action==='host-preview')return this.preview(token,body);
     if(action==='host-approve')return this.approve(token,body);
     if(action==='read-log') {
@@ -67,13 +80,13 @@ export class TerminalSessions {
       void this.connect(r).catch(err=>{if(!r.closed){this.event(r,{t:'error',msg:sshError(err).message});this.close(r);}});
       return {id:r.id};
     }
-    if(action==='save-log'){
-      const authorization=this.logging.get(body.id+':'+body.generation);requireValue(authorization&&this.service.same(authorization)&&body.confirm===true,'Kayıt için açık onay gerekir.');text(body.content,20*1024*1024);text(body.name||'',255);
-      let file;
-      if(body.destination==='directory'&&this.logDirectory&&this.service.same(this.logDirectory.token)){const segments=(body.relative||body.name||'terminal').replaceAll('\\','/').split('/');requireValue(segments.length<=20&&segments.every(p=>p&&p!=='.'&&p!=='..'&&!/[<>:"|?*\0-\x1f]/.test(p)),'Günlük alt klasörü geçersiz.');const relative=segments.join('/').replace(/\.[a-z]+$/i,'')+'.rsmlog';file=path.join(this.logDirectory.directory,relative);await mkdir(path.dirname(file),{recursive:true,mode:0o700});try{await stat(file);requireValue(await this.dialogs.confirm?.('Şifreli terminal kaydının üzerine yazılsın mı?'),'Kayıt iptal edildi.');}catch(err){if(err.code!=='ENOENT')throw err;}}
-      else file=await this.dialogs.save?.((body.name||'terminal').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/\.[a-z]+$/i,'')+'.rsmlog',['rsmlog']);if(!file)return null;
-      const guard=()=>{this.service.tick();requireValue(this.service.same(authorization),'Kasa kilitlendi.',423);};guard();
-      const clear=Buffer.from(body.content);try{const bytes=Buffer.concat([Buffer.from('RSMLOG01'),seal(authorization.key,'terminal-log/v1/'+authorization.id,clear)]);await atomicWrite(file,bytes,guard);}finally{clear.fill(0);}return {ok:true};
+    if(action==='save-log'||action==='save-log-buffer')return this.saveLog(body,action==='save-log-buffer');
+    if(action==='close'&&body.discardLog===true){
+      const key=body.id+':'+body.generation;
+      for(const entry of [key,key+':buffer']){
+        for(const chunk of this.logging.get(entry)?.chunks??[])chunk.fill(0);
+        this.logging.delete(entry);
+      }
     }
     const r=this.get(body);
     if(action==='close'){this.close(r);return {ok:true};}
@@ -93,12 +106,106 @@ export class TerminalSessions {
       requireValue(r.conn.protocol==='serial','Seri port oturumu gerekli.');const flags={};for(const name of ['dtr','rts','brk'])if(body[name]!==undefined){requireValue(typeof body[name]==='boolean','Sinyal değeri geçersiz.');flags[name]=body[name];}await callback(r.stream,'set',flags);this.guard(r);return {ok:true};
     }
     if(action==='serial-status'){requireValue(r.conn.protocol==='serial','Seri port oturumu gerekli.');const flags=await callback(r.stream,'get');this.guard(r);return flags;}
-    if(action==='authorize-log'){requireValue(body.confirm===true,'Kayıt için açık onay gerekir.');this.logging.set(r.id+':'+r.generation,r.token);return {ok:true};}
+    if(action==='authorize-log'||action==='authorize-log-buffer'){
+      requireValue(body.confirm===true,'Kayıt için açık onay gerekir.');
+      if(action==='authorize-log')requireValue(r.status==='connected','Terminal bağlı değil.',409);
+      this.authorizeLog(r, action==='authorize-log-buffer');
+      return {ok:true};
+    }
     if(action==='cancel-transfer'){const task=r.transfers?.get(body.transfer_id);requireValue(task,'Aktarım sona erdi.',404);task.abort();return {ok:true};}
     if(action==='upload-local')return this.uploadLocal(r,body);
     if(action==='download-local')return this.downloadLocal(r,body);
     if(action==='sftp')return this.sftpRequest(r,body);
     throw new UserError(404,'Terminal işlemi bulunamadı.');
+  }
+  authorizeLog(r, buffer = false) {
+    const key = r.id + ':' + r.generation + (buffer ? ':buffer' : '');
+    this.logging.set(key, { token: r.token, connectionId: r.conn.id, device: r.conn.name, options: r.conn.options,
+      started: new Date(), chunks: [], bytes: 0, buffer });
+  }
+  async selectedLogDirectory() {
+    if (this.logDirectory) return this.logDirectory;
+    if (!this.logDirectoryFile) return null;
+    try {
+      const directory = JSON.parse((await readBounded(this.logDirectoryFile, 64 * 1024)).toString('utf8'));
+      requireValue(typeof directory === 'string' && path.isAbsolute(directory), 'Yerel günlük klasörü geçersiz.');
+      return directory;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    }
+  }
+  saveLog(body, buffer) {
+    const key = body.id + ':' + body.generation + (buffer ? ':buffer' : '');
+    const authorization = this.logging.get(key);
+    requireValue(authorization && this.service.same(authorization.token), 'Kayıt için açık onay gerekir.');
+    if (buffer) text(body.content, MAX_LOG_BYTES);
+    if (authorization.saving) return authorization.saving;
+    const save = this.logQueue.then(async () => {
+      const { token, connectionId, device, started } = authorization;
+      const guard = () => {
+        this.service.tick();
+        requireValue(this.logging.get(key) === authorization && this.service.same(token), 'Kayıt izni sona erdi.', 423);
+      };
+      guard();
+      const saved = this.service.doc.space.connections.find(({ id }) => id === connectionId);
+      const options = shellOptions({}, saved?.options ?? authorization.options);
+      const zone = this.service.doc.profile.prefs.timezone || 'Europe/Istanbul';
+      const exportTemplate = body.selection === true ? '%device_name%-secim' : '%device_name%-tampon';
+      const parts = logPath(buffer ? { log_template: exportTemplate, log_encrypted: true } : options, device, started, zone);
+      const name = parts.pop();
+      let file;
+      if (buffer) {
+        file = await this.dialogs.save?.(name, ['rsmlog']);
+        if (!file) return null;
+      } else {
+        const selected = options.log_destination === 'directory' ? await this.selectedLogDirectory() : null;
+        let folder = await realpath(selected ?? this.service.store.logsDirectory);
+        requireValue(parts.length <= 19, 'Günlük alt klasörü geçersiz.');
+        for (const part of parts) {
+          folder = path.join(folder, part);
+          await mkdir(folder, { mode: 0o700 }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+          const info = await lstat(folder);
+          requireValue(info.isDirectory() && !info.isSymbolicLink(), 'Günlük alt klasörü geçersiz.');
+        }
+        const { name: stem, ext } = path.parse(name);
+        for (let index = 1; ; index++) {
+          file = path.join(folder, index === 1 ? name : stem + '-' + index + ext);
+          const exists = await lstat(file).then(() => true, (error) => {
+            if (error.code !== 'ENOENT') throw error;
+            return false;
+          });
+          if (!exists) break;
+        }
+      }
+      guard();
+      const content = buffer ? body.content : iconv.decode(Buffer.concat(authorization.chunks), authorization.options.encoding)
+        .replace(LOG_ESCAPE, '').replace(/\r(?!\n)/g, '');
+      const clear = Buffer.from(content);
+      try {
+        const bytes = buffer || options.log_encrypted
+          ? Buffer.concat([Buffer.from('RSMLOG01'), seal(token.key, 'terminal-log/v1/' + token.id, clear)])
+          : clear;
+        await atomicWrite(file, bytes, guard);
+        this.logging.delete(key);
+        for (const chunk of authorization.chunks) chunk.fill(0);
+      } finally { clear.fill(0); }
+      return { ok: true, name: path.basename(file) };
+    });
+    authorization.saving = save.finally(() => { authorization.saving = null; });
+    this.logQueue = save.catch(() => {});
+    return authorization.saving;
+  }
+  async flushLogs() {
+    const saves = [];
+    for (const [key, authorization] of this.logging) {
+      if (authorization.buffer) continue;
+      const [id, generation] = key.split(':');
+      saves.push(this.saveLog({ id, generation }, false));
+    }
+    const results = await Promise.allSettled(saves);
+    const failure = results.find(({ status }) => status === 'rejected');
+    if (failure) throw failure.reason;
   }
   request(r,message) {
     this.guard(r);const request_id=randomUUID();return new Promise((resolve,reject)=>{
@@ -324,7 +431,9 @@ export class TerminalSessions {
   }
   connected(r, info) {
     r.status = 'connected';
-    this.event(r, { t: 'connected', tid: r.id, cols: r.cols, rows: r.rows, ...info });
+    const autoLog = r.conn.options.log_enabled === true;
+    if (autoLog) this.authorizeLog(r);
+    this.event(r, { t: 'connected', tid: r.id, cols: r.cols, rows: r.rows, autoLog, ...info });
     if (r.conn.protocol === 'ssh') this.event(r, { t: 'status', msg: 'SSH bağlantısı kuruldu.' });
     const event = r.conn.protocol + '.connected';
     if (!r.conn.id) {
@@ -338,6 +447,16 @@ export class TerminalSessions {
   }
   output(r,bytes){
     if(r.closed||!this.service.same(r.token))return;
+    const log = this.logging.get(r.id + ':' + r.generation);
+    if (log && !log.saving && log.bytes < MAX_LOG_BYTES) {
+      const chunk = Buffer.from(bytes.subarray(0, MAX_LOG_BYTES - log.bytes));
+      log.chunks.push(chunk);
+      log.bytes += chunk.length;
+      if (log.bytes === MAX_LOG_BYTES) {
+        void this.saveLog(r, false).then(({ name }) => this.event(r, { t: 'log-saved', name }),
+          (error) => this.event(r, { t: 'status', msg: error instanceof UserError ? error.message : 'Günlük kaydedilemedi.' }));
+      }
+    }
     const data=Buffer.from(bytes),sequence=++r.outputSequence;r.unacked.set(sequence,data.length);r.unackedBytes+=data.length;
     if(r.unackedBytes>512*1024)r.stream.pause();if(r.unackedBytes>4*1024*1024){this.event(r,{t:'error',msg:'Terminal çıktı sınırı aşıldı; oturum kapatıldı.'});this.close(r);return;}
     this.event(r,{t:'data',bytes:new Uint8Array(data),sequence});
@@ -480,6 +599,6 @@ export class TerminalSessions {
     if(r.closed)return;r.closed=true;r.status='disconnected';r.controller.abort();for(const q of r.requests.values()){clearTimeout(q.timer);q.reject(new UserError(423,'Oturum kapandı.'));}r.requests.clear();for(const s of r.servers)s.close();for(const s of r.sockets)s.destroy();r.stream?.destroy();for(const c of r.clients)c.destroy();r.conn.credentials={};r.conn.automation=null;
     this.sessions.delete(r.id);void this.service.store.audit(r.conn.protocol+'.disconnected');
   }
-  lock(){for(const r of this.sessions.values())this.close(r);this.previews.clear();this.logging.clear();this.logDirectory=null;}
+  lock(){for(const r of this.sessions.values())this.close(r);this.previews.clear();for(const log of this.logging.values())for(const chunk of log.chunks)chunk.fill(0);this.logging.clear();}
   async finish(){this.lock();}
 }

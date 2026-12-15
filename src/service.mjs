@@ -205,7 +205,7 @@ export class LocalService {
         beforeCommit();
         await this.store.importConfig(importedBytes, beforeCommit);
       }
-      const records = await recordingIndex(path.join(this.store.directory, 'recordings'), next.doc.profile.id, next.key);
+      const records = await recordingIndex(this.store.recordingsDirectory, next.doc.profile.id, next.key);
       const indexed = new Set(next.doc.space.recordings.map((entry) => entry.id));
       next.doc.space.recordings.unshift(...records.filter((entry) => !indexed.has(entry.id)));
       this.checkEpoch(epoch);

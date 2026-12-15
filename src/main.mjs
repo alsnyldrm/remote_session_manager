@@ -3,7 +3,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powe
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FileStore } from './store.mjs';
@@ -375,10 +375,11 @@ async function openWindow() {
   });
   rdp = new RdpSessions(service, mainWindow, dialog, runtimeDirectory, (event) => publish('rsm:rdp-event', event),
     (bitmap, size) => nativeImage.createFromBitmap(bitmap, size), clipboard);
-  const logsDirectory = path.join(service.store.directory, 'logs');
-  terminals = new TerminalSessions(service, {send:event=>publish('rsm:terminal-event',event),dialogs:{
+  const logsDirectory = service.store.logsDirectory;
+  terminals = new TerminalSessions(service, {send:event=>publish('rsm:terminal-event',event),
+    logDirectoryFile: path.join(app.getPath('userData'), 'terminal-log-directory.json'), dialogs:{
     open:async(title,extensions)=>{const r=await dialog.showOpenDialog(mainWindow,{title,filters:[{name:'Şifreli terminal kaydı',extensions}],properties:['openFile']});return r.canceled?null:r.filePaths[0];},
-    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'Şifreli terminal kayıtları için klasör seç',defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
+    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'Terminal günlükleri için klasör seç',defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
     openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'SFTP ile yüklenecek dosyaları seç',properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
     save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:'Dosyayı kaydet',defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:'Şifreli terminal kaydı',extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
     confirm:async(message)=>(await dialog.showMessageBox(mainWindow,{type:'question',message,buttons:['İptal','Üzerine yaz'],defaultId:0,cancelId:0,noLink:true})).response===1,
@@ -437,6 +438,8 @@ async function shutdown() {
   clearInterval(vaultClock);
   clearInterval(updateClock);
   updates?.invalidate();
+  try { await terminals?.flushLogs(); }
+  catch { await service?.store.audit('terminal.log_save_failed'); }
   service?.lock('exit');
   stopMedia();
   await rdp?.finish();
@@ -448,9 +451,8 @@ async function shutdown() {
 async function start() {
   requireValue(!app.isPackaged || (process.platform === 'win32' && process.arch === 'x64'), 'Bu paket Windows x64 için hazırlanmıştır.');
   const directory = path.join(app.getPath('documents'), 'Remote Session Manager');
-  runtimeDirectory = path.join(directory, 'recordings');
   const files = await FileStore.initialize(directory, path.join(app.getPath('userData'), 'secure'));
-  await mkdir(path.join(directory, 'logs'), { mode: 0o700, recursive: true });
+  runtimeDirectory = files.recordingsDirectory;
   await clearInterruptedRecordings(runtimeDirectory);
   const updateHelper = app.isPackaged
     ? path.join(process.resourcesPath, 'update', 'RsmUpdate.exe')

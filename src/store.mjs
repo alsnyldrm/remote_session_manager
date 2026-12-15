@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { appendFile, copyFile, mkdir, open as openFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { appendFile, copyFile, lstat, mkdir, open as openFile, readdir, realpath, rename, rm, rmdir, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { checkVaultPassword, configPasswordKey, open, seal } from './crypto.mjs';
@@ -11,6 +11,11 @@ export const CONFIG_SALT_BYTES = 32;
 const HEADER_BYTES = FORMAT.length + CONFIG_SALT_BYTES;
 const MAX_AUDIT = 1024 * 1024;
 const WORKSPACE = 'workspace.rsmcfg';
+const CONFIG = 'Config';
+const ARCHIVES = 'Config Archive';
+const AUDIT = 'Audit';
+const LOGS = 'Logs';
+const RECORDINGS = 'Recordings';
 const OWNER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ARCHIVE = /^workspace-backup-(?:(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z)-)?[0-9a-f-]{36}\.rsmcfg$/;
 const RECORDING = /^[0-9a-f-]{36}\.rsmrec(?:\.meta)?$/;
@@ -102,7 +107,8 @@ async function migrateDocuments(previous, directory) {
   const marker = path.join(directory, MIGRATION);
   if (await fileExists(marker)) return;
   const pending = path.join(directory, MIGRATION_PENDING);
-  if (!await fileExists(path.join(directory, WORKSPACE)) && (await fileExists(pending) || !await latestArchive(directory))) {
+  if (!await fileExists(path.join(directory, WORKSPACE)) && !await fileExists(path.join(directory, CONFIG, WORKSPACE))
+      && (await fileExists(pending) || (!await latestArchive(directory) && !await latestArchive(path.join(directory, ARCHIVES))))) {
     await atomicWrite(pending, '1\n');
     const allowed = new Set(['workspace.rsm', 'device.rsm', 'audit.log', 'audit.log.1']);
     const entries = await directoryEntries(previous);
@@ -131,6 +137,67 @@ async function migrateDocuments(previous, directory) {
   await rm(pending, { force: true });
 }
 
+function archiveName(date = new Date()) {
+  return 'workspace-backup-' + date.toISOString().replaceAll(':', '-') + '-' + randomUUID() + '.rsmcfg';
+}
+
+async function moveLocalFile(source, target, conflict) {
+  const exists = await lstat(target).then(() => true, (error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  });
+  await rename(source, exists ? conflict(await stat(source)) : target);
+}
+
+const alternateName = (file) => {
+  const { dir, name, ext } = path.parse(file);
+  return path.join(dir, name + '-' + randomUUID() + ext);
+};
+
+async function mergeLocalDirectory(source, target) {
+  const entries = await directoryEntries(source);
+  for (const entry of entries) {
+    const from = path.join(source, entry.name);
+    const to = path.join(target, entry.name);
+    if (entry.isDirectory()) {
+      await mkdir(to, { mode: 0o700, recursive: true });
+      await mergeLocalDirectory(from, to);
+    } else if (entry.isFile()) await moveLocalFile(from, to, () => alternateName(to));
+  }
+  try { await rmdir(source); }
+  catch (error) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error; }
+}
+
+async function arrangeDocuments(directory) {
+  const dirs = Object.fromEntries([CONFIG, ARCHIVES, AUDIT, LOGS].map((name) => [name, path.join(directory, name)]));
+  const entries = await directoryEntries(directory);
+  const oldLogs = path.join(directory, '.logs-layout-migration');
+  if (entries.some((entry) => entry.isDirectory() && entry.name === 'logs')) {
+    // Use an intermediate name for a case-only rename on Windows.
+    const legacy = path.join(directory, 'logs');
+    if (entries.some((entry) => entry.name === '.logs-layout-migration')) {
+      await mergeLocalDirectory(legacy, oldLogs);
+    } else await rename(legacy, oldLogs);
+  }
+  for (const folder of Object.values(dirs)) await mkdir(folder, { mode: 0o700, recursive: true });
+  await mergeLocalDirectory(oldLogs, dirs[LOGS]);
+  const recordings = path.join(dirs[LOGS], RECORDINGS);
+  await mkdir(recordings, { mode: 0o700, recursive: true });
+  await mergeLocalDirectory(path.join(directory, 'recordings'), recordings);
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const from = path.join(directory, entry.name);
+    if (entry.name === WORKSPACE || ARCHIVE.test(entry.name)) {
+      const to = path.join(entry.name === WORKSPACE ? dirs[CONFIG] : dirs[ARCHIVES], entry.name);
+      await moveLocalFile(from, to, (info) => path.join(dirs[ARCHIVES], archiveName(info.mtime)));
+    } else if (['audit.log', 'audit.log.1', 'workspace.rsm', 'device.rsm'].includes(entry.name)) {
+      const isAudit = entry.name.startsWith('audit.');
+      const to = path.join(isAudit ? dirs[AUDIT] : dirs[ARCHIVES], entry.name);
+      await moveLocalFile(from, to, () => alternateName(to));
+    }
+  }
+}
+
 export class FileStore {
   constructor(directory, hasWorkspace, hasLegacy, recovery) {
     this.directory = directory;
@@ -138,8 +205,11 @@ export class FileStore {
     this.hasLegacy = hasLegacy;
     this.recovery = recovery;
     this.auditQueue = Promise.resolve();
-    this.auditPath = path.join(directory, 'audit.log');
-    this.workspace = path.join(directory, WORKSPACE);
+    this.auditPath = path.join(directory, AUDIT, 'audit.log');
+    this.workspace = path.join(directory, CONFIG, WORKSPACE);
+    this.archivesDirectory = path.join(directory, ARCHIVES);
+    this.logsDirectory = path.join(directory, LOGS);
+    this.recordingsDirectory = path.join(this.logsDirectory, RECORDINGS);
   }
 
   static async initialize(directory, previousDirectory) {
@@ -147,9 +217,10 @@ export class FileStore {
     if (previousDirectory && path.resolve(previousDirectory) !== path.resolve(directory)) {
       await migrateDocuments(previousDirectory, directory);
     }
+    await arrangeDocuments(directory);
     const [hasWorkspace, hasLegacy, recovery] = await Promise.all([
-      fileExists(path.join(directory, WORKSPACE)), fileExists(path.join(directory, 'workspace.rsm')),
-      latestArchive(directory),
+      fileExists(path.join(directory, CONFIG, WORKSPACE)), fileExists(path.join(directory, ARCHIVES, 'workspace.rsm')),
+      latestArchive(path.join(directory, ARCHIVES)),
     ]);
     return new FileStore(directory, hasWorkspace, hasLegacy, recovery);
   }
@@ -184,8 +255,7 @@ export class FileStore {
   }
 
   backupPath() {
-    const stamp = new Date().toISOString().replaceAll(':', '-');
-    return path.join(this.directory, 'workspace-backup-' + stamp + '-' + randomUUID() + '.rsmcfg');
+    return path.join(this.archivesDirectory, archiveName());
   }
 
   async importConfig(bytes, beforeCommit) {

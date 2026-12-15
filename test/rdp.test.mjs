@@ -426,7 +426,8 @@ test('RDPDR, seçili klasörde iki yönde dosya kopyalar ve klasör dışındaki
   const app = manager(t, remote, () => ({ response: 1 }));
   const { config, sessions, body, calls } = app;
   config.options.drive = true;
-  sessions.recordings = path.join(await realpath(base), 'profile', 'secure', 'recordings');
+  sessions.service.store = { directory: path.join(await realpath(base), 'profile', 'secure') };
+  sessions.recordings = path.join(sessions.service.store.directory, 'Logs', 'Recordings');
   await mkdir(sessions.recordings, { recursive: true });
   sessions.dialog.showOpenDialog = async () => {
     assert.equal(config.cert_fingerprint, remote.fingerprint);

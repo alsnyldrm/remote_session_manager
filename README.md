@@ -28,7 +28,7 @@ Sunucu modern imzalardan hiçbirini sunmuyorsa uygulama o bağlantıda `ssh-rsa`
 
 **SSH özellikleri → Bağlantı → Giriş Komut Dosyası** ekranında **Bekle** ve **Gönder** sütunlarıyla sıralı kurallar düzenlenir. Başlangıç komutu için UTF-8 dosyası seçilir. Dosyanın içeriği şifreli kasada saklanır ve uzak terminale satır satır gönderilir. İsteğe bağlı parametre komutlardaki `{{parametre}}` alanına yazılır.
 
-Web Shell'in ayrıntılı özellik karşılaştırması, aktarım adımları ve somut farkları [entegrasyon belgesindedir](docs/web-shell-integration.md). SSH özel anahtarları ve otomasyon sırları mevcut üç katmanlı .rsmcfg kasasına bağlıdır. Terminal kayıtları açık onayla şifreli .rsmlog olarak kaydedilir. SFTP'nin Yükle/İndir düğmeleri büyük dosyaları akışla taşır; sürükle-bırak 2 MiB ile sınırlıdır. Kurucu, eski kasa geçişi ve test sonuçları [1.4.0 doğrulama kaydındadır](docs/verification-1.4.0.md).
+Web Shell'in ayrıntılı özellik karşılaştırması, aktarım adımları ve somut farkları [entegrasyon belgesindedir](docs/web-shell-integration.md). SSH özel anahtarları ve otomasyon sırları mevcut üç katmanlı .rsmcfg kasasına bağlıdır. SSH özelliklerindeki **Oturum Günlüğü** bölümünde kayıt hedefi, alt klasör, dosya adı ve uzantı ayarlanır. **Bağlantıda günlüğü başlat** etkinse bağlantı açılırken günlük başlar ve oturum kapanırken seçilen konuma otomatik yazılır. Düz metin için boş uzantı `.log`, **Şifreli kaydet** için `.rsmlog` kullanılır. SFTP'nin Yükle/İndir düğmeleri büyük dosyaları akışla taşır; sürükle-bırak 2 MiB ile sınırlıdır. Kurucu, eski kasa geçişi ve test sonuçları [1.4.0 doğrulama kaydındadır](docs/verification-1.4.0.md).
 
 ## Güncelleme
 
@@ -100,12 +100,12 @@ Windows’ta **Belgeler → Remote Session Manager** klasörü kullanılır. Win
 
 | Dosya veya klasör | İçerik |
 | --- | --- |
-| `workspace.rsmcfg` | Kasa anahtarı, uygulama ayarları, bağlantılar, parolalar ve profil resmi. Kasa şifresiyle şifrelenir. |
-| `workspace-backup-*.rsmcfg` | Yeni kasa oluştururken, mevcut kasayı değiştirirken veya sıfırlarken saklanan şifreli arşivler. |
-| `audit.log` ve `audit.log.1` | Sır içermeyen yerel denetim günlüğü ve döndürülmüş kopyası. |
-| `logs` ve `recordings` | Kullanıcı onayıyla oluşturulan şifreli terminal ve uzak masaüstü kayıtları. Terminal kayıtlarında farklı bir konum seçilebilir. |
+| `Config/workspace.rsmcfg` | Kasa anahtarı, uygulama ayarları, bağlantılar, parolalar ve profil resmi. Kasa şifresiyle şifrelenir. |
+| `Config Archive/` | Yeni kasa oluştururken, mevcut kasayı değiştirirken veya sıfırlarken saklanan şifreli arşivler. |
+| `Audit/` | Sır içermeyen yerel denetim günlüğü ve döndürülmüş kopyası. |
+| `Logs/` | Terminal günlükleri ve `Recordings/` altındaki şifreli uzak masaüstü kayıtları. Terminal günlükleri için farklı bir yerel klasör seçilebilir. |
 
-Önceki sürümün `%APPDATA%\Remote Session Manager\secure` klasöründeki uygulama verileri ilk açılışta Belgeler’e kopyalanır. Belgeler’deki mevcut kasa korunur. Yeni kurulumda **Yedekten devam et** seçeneği aynı kasa şifresiyle mevcut kasayı açar. Etkin kasa dosyası yoksa en son yerel şifreli arşiv sunulur. **Yeni kasa oluştur** mevcut kasayı arşivler. Programı kaldırmak Belgeler’deki kasa dosyalarını silmez.
+Önceki sürümün `%APPDATA%\Remote Session Manager\secure` klasöründeki uygulama verileri ilk açılışta Belgeler’e kopyalanır. Belgeler’de eski düzende duran kasa, arşiv ve günlük dosyaları ilgili klasörlere taşınır. Etkin kasa yolunda zaten dosya varsa eski kopya arşivde korunur. Yeni kurulumda **Yedekten devam et** seçeneği aynı kasa şifresiyle mevcut kasayı açar. Etkin kasa dosyası yoksa en son yerel şifreli arşiv sunulur. **Yeni kasa oluştur** mevcut kasayı arşivler. Programı kaldırmak Belgeler’deki kasa dosyalarını silmez.
 
 | Dışa aktarım biçimi | İçerik |
 | --- | --- |

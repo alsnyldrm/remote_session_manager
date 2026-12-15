@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import path from 'node:path';
@@ -132,7 +132,7 @@ test('yerel kasa, CSV, maskeli sırlar, profil resmi, yeniden açma ve kasa sıf
   await service.rememberTrust(service.acquire(), connection.id, endpoint, pinning);
   assert.equal((await get('/api/tree')).connections[0].cert_fingerprint, pinning);
   assert.equal((await get('/api/tree')).connections[0].password, '');
-  const audit = await readFile(path.join(directory, 'audit.log'), 'utf8');
+  const audit = await readFile(store.auditPath, 'utf8');
   assert.match(audit, /"action":"rdp.certificate_trusted"/);
   for (const detail of [rdpPass, password, 'rdp.example.test', avatar]) assert.ok(!audit.includes(detail));
 
@@ -144,7 +144,7 @@ test('yerel kasa, CSV, maskeli sırlar, profil resmi, yeniden açma ve kasa sıf
   assert.equal(service.doc, undefined);
   await assert.rejects(get('/api/profile'), { status: 423 });
   await store.auditQueue;
-  assert.deepEqual((await readdir(directory)).sort(), ['audit.log', 'workspace.rsmcfg']);
+  assert.deepEqual((await readdir(directory)).sort(), ['Audit', 'Config', 'Config Archive', 'Logs']);
   assert.deepEqual(await readFile(store.workspace), exported);
   for (const value of [password, rdpPass, 'rdp.example.test', 'Çağrı', avatar]) assert.ok(!exported.includes(Buffer.from(value)));
 
@@ -171,8 +171,8 @@ test('yerel kasa, CSV, maskeli sırlar, profil resmi, yeniden açma ve kasa sıf
   const current = await readFile(store.workspace);
   await post('/api/vault/reset', { confirm: 'SIFIRLA' });
   assert.equal((await get('/api/state')).has_vault, false);
-  const archive = (await readdir(destination)).find((name) => name.startsWith('workspace-backup-'));
-  assert.deepEqual(await readFile(path.join(destination, archive)), current);
+  const archive = (await readdir(store.archivesDirectory)).find((name) => name.startsWith('workspace-backup-'));
+  assert.deepEqual(await readFile(path.join(store.archivesDirectory, archive)), current);
 });
 
 test('oturum görüntüsü üç katmanda yazılır, kasa anahtarıyla oynatılır ve bitişi doğrulanır', async (t) => {
@@ -230,12 +230,12 @@ test('eski kasa dosyaları korunur ve geçersiz içe aktarma mevcut kasayı değ
   await assert.rejects(request('import', { bytes: valid, password }), { status: 409 });
   await assert.rejects(request('import', { bytes: damaged, password, confirm: true }), { status: 403 });
   assert.deepEqual(await readFile(store.workspace), valid);
-  assert.equal((await readdir(directory)).filter((file) => file.startsWith('workspace-backup-')).length, 0);
+  assert.equal((await readdir(store.archivesDirectory)).filter((file) => file.startsWith('workspace-backup-')).length, 0);
   await request('import', { bytes: valid, password, confirm: true });
-  const backup = (await readdir(directory)).find((file) => file.startsWith('workspace-backup-'));
-  assert.deepEqual(await readFile(path.join(directory, backup)), valid);
-  assert.deepEqual(await readFile(path.join(directory, 'workspace.rsm')), oldWorkspace);
-  assert.deepEqual(await readFile(path.join(directory, 'device.rsm')), oldKey);
+  const backup = (await readdir(store.archivesDirectory)).find((file) => file.startsWith('workspace-backup-'));
+  assert.deepEqual(await readFile(path.join(store.archivesDirectory, backup)), valid);
+  assert.deepEqual(await readFile(path.join(store.archivesDirectory, 'workspace.rsm')), oldWorkspace);
+  assert.deepEqual(await readFile(path.join(store.archivesDirectory, 'device.rsm')), oldKey);
   service.lock('manual');
   await store.auditQueue;
 });
@@ -258,8 +258,12 @@ test('Belgeler kasasına geçiş şifreleri ve denetim günlüğünü korur, yen
   await previous.auditQueue;
   const original = await previous.readConfig();
   const originalAudit = await readFile(previous.auditPath);
+  const oldAppData = path.join(base, 'AppData', 'eski-secure');
+  await mkdir(oldAppData);
+  await writeFile(path.join(oldAppData, 'workspace.rsmcfg'), original);
+  await writeFile(path.join(oldAppData, 'audit.log'), originalAudit);
   const folder = path.join(base, 'Documents', 'Remote Session Manager');
-  const documents = await FileStore.initialize(folder, previous.directory);
+  const documents = await FileStore.initialize(folder, oldAppData);
   assert.equal(documents.hasWorkspace, true);
   assert.deepEqual(await documents.readConfig(), original);
   assert.deepEqual(await readFile(documents.auditPath), originalAudit);
@@ -282,8 +286,29 @@ test('Belgeler kasasına geçiş şifreleri ve denetim günlüğünü korur, yen
   assert.deepEqual(await readFile(documents.recovery), before);
   service.lock('manual');
   await documents.auditQueue;
-  const next = await FileStore.initialize(folder, previous.directory);
+  const next = await FileStore.initialize(folder, oldAppData);
   assert.deepEqual(await next.readConfig(), await documents.readConfig());
+});
+
+test('eski Belgeler dosyaları yeni klasörlere taşınır ve ikinci açılışta çoğalmaz', async (t) => {
+  const directory = await temp(t);
+  const archive = 'workspace-backup-12345678-0000-0000-0000-123456789abc.rsmcfg';
+  await writeFile(path.join(directory, 'workspace.rsmcfg'), 'Etkin dosya örneği');
+  await writeFile(path.join(directory, archive), Buffer.alloc(256, 0x30));
+  await writeFile(path.join(directory, 'audit.log'), 'Denetim örneği');
+  await mkdir(path.join(directory, 'logs', 'host'), { recursive: true });
+  await writeFile(path.join(directory, 'logs', 'host', 'eski.rsmlog'), 'Terminal günlüğü örneği');
+  await mkdir(path.join(directory, 'recordings'));
+  await writeFile(path.join(directory, 'recordings', 'örnek.rsmrec'), 'Ekran kaydı örneği');
+  for (let boot = 0; boot < 2; boot++) {
+    const store = await FileStore.initialize(directory);
+    assert.deepEqual((await readdir(directory)).sort(), ['Audit', 'Config', 'Config Archive', 'Logs']);
+    assert.equal(await readFile(store.workspace, 'utf8'), 'Etkin dosya örneği');
+    assert.equal(path.basename(store.recovery), archive);
+    assert.equal(await readFile(store.auditPath, 'utf8'), 'Denetim örneği');
+    assert.equal(await readFile(path.join(store.logsDirectory, 'host', 'eski.rsmlog'), 'utf8'), 'Terminal günlüğü örneği');
+    assert.equal(await readFile(path.join(store.recordingsDirectory, 'örnek.rsmrec'), 'utf8'), 'Ekran kaydı örneği');
+  }
 });
 
 test('Belgeler arşivi kasa yokken bulunur ve yalnız kasa şifresiyle etkinleştirilir', async (t) => {

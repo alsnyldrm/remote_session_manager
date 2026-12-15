@@ -1471,7 +1471,7 @@ class App {
   async closeTab(t, { force = false,discard=false } = {}) {
     if (!force && t.status === 'connected' && state.prefs.confirm_close !== false
       && !(await confirmDialog(`"${t.title}" oturumu kapatılsın mı?`, { okLabel: 'Kapat' }))) return;
-    if(t.logBuf&&!discard){await t.stopLog();if(t.logBuf)return;}
+    if(t.isLogging&&!discard){await t.stopLog();if(t.isLogging)return;}
     const i = this.tabs.indexOf(t);
     t.destroy();
     this.tabs.splice(i, 1);
@@ -1599,8 +1599,8 @@ class App {
       $('stSize').textContent = t.term.cols+'×'+t.term.rows;
       $('stSize').title = 'Terminal sütun ve satırları';
       $('stPerf').textContent = t.conn.protocol==='serial' ? t.conn.options.baud_rate+' baud' : t.conn.jump_session_id ? 'Atlama sunucusu' : '';
-      $('stMedia').textContent = t.logBuf ? '● Terminal kaydı' : '';
-      $('stMedia').hidden = !t.logBuf;
+      $('stMedia').textContent = t.isLogging ? '● Terminal kaydı' : '';
+      $('stMedia').hidden = !t.isLogging;
     }
     const on = t?.status === 'connected';
     ['tbDisconnect', 'tbCad'].forEach((id) => { const n = $(id); if (n) n.disabled = !on; });

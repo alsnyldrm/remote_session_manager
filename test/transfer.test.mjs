@@ -15,7 +15,7 @@ const rdpSecret = 'Örnek-uzak-masaüstü-parolası';
 const gatewaySecret = 'Örnek-gateway-parolası';
 const avatar = Buffer.from('Test profil resmi').toString('base64');
 const full = { folders: 'all', connections: 'all', credentials: 'all', settings: true, avatar: true, passwords: true };
-const backupFiles = async (store) => (await readdir(store.directory)).filter((name) => name.startsWith('workspace-backup-'));
+const backupFiles = async (store) => (await readdir(store.archivesDirectory)).filter((name) => name.startsWith('workspace-backup-'));
 const post = (service, route, body) => service.request('POST', '/api/' + route, body);
 
 async function testArea(t) {
@@ -127,7 +127,7 @@ test('seçilen şifreli çalışma alanı başka bir kasaya taşınır ve işlem
     credentials_created: 1, duplicates: 0, settings: true, avatar: true, backup: true });
   assert.ok(pendingKey.every((byte) => byte === 0));
   const [backup] = await backupFiles(destination.store);
-  assert.deepEqual(await readFile(path.join(destination.store.directory, backup)), current);
+  assert.deepEqual(await readFile(path.join(destination.store.archivesDirectory, backup)), current);
   assert.ok(destination.doc.space.connections.some((row) => row.id === existing.id));
   const imported = destination.connection(destToken, connection.id, true);
   assert.equal(imported.credentials.password, rdpSecret);

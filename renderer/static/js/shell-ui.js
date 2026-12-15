@@ -10,12 +10,13 @@ import { sftpWindow } from './sftp.js';
 import { DEFAULT_SCHEMES, FONTS } from './schemes.js';
 import { settingsDialog } from './options.js';
 import { quickSetMenu, quickSetPath, chooseQuickSet } from './quick-folders.js';
+import { DEFAULT_LOG_TEMPLATE } from './log-path.js';
 
 const $=id=>document.getElementById(id);
 const terminalTab=t=>Boolean(t?.term);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const enterSequence=tab=>({lf:'\n',crlf:'\r\n'})[tab.conn.options.enter_key]||'\r';
-const defaults={sidebar_side:'left',font_family:'Ubuntu Mono',font_size:15,scrollback:10000,color_scheme:'xshell-black',cursor_style:'block',cursor_blink:true,bell:'none',scroll_on_output:true,scroll_on_input:true,log_template:'%device_name%-%date%-%time%.rsmlog',log_directory:'',log_destination:'download'};
+const defaults={sidebar_side:'left',font_family:'Ubuntu Mono',font_size:15,scrollback:10000,color_scheme:'xshell-black',cursor_style:'block',cursor_blink:true,bell:'none',scroll_on_output:true,scroll_on_input:true,log_template:DEFAULT_LOG_TEMPLATE,log_directory:'',log_destination:'logs'};
 const typeOf=c=>c?.protocol||'rdp';
 const symbols=c=>c.icon||(typeOf(c)==='rdp'?'monitor':typeOf(c)==='ssh'?'terminal':'link');
 const terminalPaletteOptions = (label) => [{ value: '', label },
@@ -76,7 +77,7 @@ export function installShell(app) {
   app.sessionBody=(conn,patch={})=>({...app.connBody(conn),...patch});
   app.persistTreeState=()=>app.persistTree();
   Object.defineProperty(app,'treeSel',{get:()=>app.sel,set:v=>{app.sel=v;}});
-  app.chooseLogDirectory=async()=>{const result=await terminal('choose-log-directory');if(result)toast('Şifreli kayıt klasörü seçildi: '+result.name,'ok');return Boolean(result);};
+  app.chooseLogDirectory=async()=>{const result=await terminal('choose-log-directory');if(result)toast('Günlük klasörü seçildi: '+result.name,'ok');return Boolean(result);};
   app.reloadShell=async()=>{
     Object.assign(state.prefs,{...defaults,...state.prefs});
     [state.keys, state.quick, state.highlights, state.terminalPalettes] = await Promise.all([
@@ -161,7 +162,7 @@ export function installShell(app) {
       const actions={copy:()=>tab?.copy(),paste:()=>tab?.paste(),'select-all':()=>tab?.selectAll(),clear:()=>tab?.clearScreen(),reset:()=>tab?.reset(),find:()=>tab?.toggleFind(),'save-buffer':()=>tab?.saveBuffer(),
         'focus-address':()=>app.focusAddress(),'focus-compose':()=>app.focusCompose(),'focus-sessions':()=>app.toggleSidebar(true),fullscreen:()=>app.fullscreen(),
         'layout-tabs':()=>app.setLayout('tabs'),'layout-vertical':()=>app.setLayout('vertical'),'layout-horizontal':()=>app.setLayout('horizontal'),
-        disconnect:()=>tab?.disconnect(),reconnect:()=>tab?.reconnect(),'toggle-log':()=>tab?.logBuf?tab.stopLog():tab?.startLog(),
+        disconnect:()=>tab?.disconnect(),reconnect:()=>tab?.reconnect(),'toggle-log':()=>tab?.isLogging?tab.stopLog():tab?.startLog(),
         sftp:()=>{if(tab?.conn.protocol==='ssh'&&tab.status==='connected')return sftpWindow(tab);},lock:()=>app.lock(),'new-session':()=>app.newConnection(app.selectedFolderId())};
       return actions[o.menu_action]?.();
     }
@@ -231,7 +232,7 @@ export function installShell(app) {
       ]),
       group('Dosyalar ve kayıtlar', 'folder-open', [
         ...(typeOf(t.conn) === 'ssh' ? [{ label: 'SFTP dosya aktarımı…', icon: 'sftp', disabled: t.status !== 'connected', action: () => sftpWindow(t) }] : []),
-        { label: t.logBuf ? 'Şifreli kaydı durdur ve kaydet…' : 'Şifreli terminal kaydı başlat…', action: () => t.logBuf ? t.stopLog() : t.startLog() },
+        { label: t.isLogging ? 'Günlüğü durdur ve kaydet' : 'Terminal günlüğünü başlat…', action: () => t.isLogging ? t.stopLog() : t.startLog() },
         { label: 'Tamponu şifreli kaydet…', action: () => t.saveBuffer() },
         { label: 'Şifreli terminal kaydı aç…', action: openTerminalLog },
       ]),
@@ -314,7 +315,7 @@ export async function terminalOptions(app){
     {name:'cursor_blink',label:'Yanıp sönen imleç',type:'checkbox',value:p.cursor_blink!==false},{name:'copy_on_select',label:'Seçince kopyala',type:'checkbox',value:p.copy_on_select},
     {name:'scroll_on_output',label:'Çıktıda alta kaydır',type:'checkbox',value:p.scroll_on_output!==false},{name:'scroll_on_input',label:'Girdide alta kaydır',type:'checkbox',value:p.scroll_on_input!==false},
     {name:'bell',label:'Zil',type:'select',value:p.bell||'none',options:[{value:'none',label:'Kapalı'},{value:'visual',label:'Görsel'},{value:'sound',label:'Sesli'}]},
-    {name:'log_template',label:'Varsayılan kayıt adı',value:p.log_template||'%device_name%-%date%-%time%.rsmlog'},{name:'log_directory',label:'Kayıt alt klasörü',value:p.log_directory||''},{name:'log_destination',label:'Kayıt hedefi',type:'select',value:p.log_destination||'download',options:[{value:'download',label:'Kaydederken sor'},{value:'directory',label:'Seçilen yerel klasör'}]},
+    {name:'log_template',label:'Varsayılan kayıt adı',value:p.log_template||DEFAULT_LOG_TEMPLATE},{name:'log_directory',label:'Kayıt alt klasörü',value:p.log_directory||''},{name:'log_destination',label:'Kayıt hedefi',type:'select',value:p.log_destination==='directory'?'directory':'logs',options:[{value:'logs',label:'Belgeler / Logs'},{value:'directory',label:'Seçilen yerel klasör'}]},
     {name:'timezone',label:'Saat dilimi',value:p.timezone||'Europe/Istanbul'},{name:'clock_format',label:'Saat biçimi',type:'select',value:p.clock_format||'24',options:[{value:'24',label:'24 saat'},{value:'12',label:'12 saat'}]},
   ]});if(v){await savePrefs({...v,font_size:Number(v.font_size),scrollback:Number(v.scrollback)});app.applyPrefs();}
 }

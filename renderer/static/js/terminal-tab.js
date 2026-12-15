@@ -1,6 +1,5 @@
 // Tek bir terminal sekmesi: xterm.js + /ws/terminal köprüsü.
 import { state, terminal, external, unwrap } from './api.js';
-import { logPath } from './log-path.js';
 import { schemeTheme } from './schemes.js';
 import { el, icon, openDialog, toast, downloadBlob, confirmDialog } from './ui.js';
 
@@ -25,7 +24,7 @@ export class TermTab {
     this.tid = null;
     this.color = session?.color || '';
     this.pending = [];
-    this.logBuf = null;
+    this.isLogging = false;
     this.decoder = null;
     this.carry = '';
     this.hlRegex = null;
@@ -148,8 +147,11 @@ export class TermTab {
         this.setStatus('connected');
         this.term.write('\x1b[2K\r');
         this.flushPending();
-        if (this.session?.options?.log_enabled && !this.logBuf) void this.startLog();
+        this.isLogging = m.autoLog === true;
         this.app.updateStatus();
+        break;
+      case 'log-saved':
+        this.logSaved(m.name);
         break;
       case 'error':
         this.term.write(`\r\n\x1b[1;31m✖ ${m.msg}\x1b[0m\r\n`);
@@ -166,6 +168,7 @@ export class TermTab {
 
   disconnected(reason) {
     this.setStatus('disconnected');
+    if (this.isLogging) void this.stopLog();
     this.tid = null;
     if (this.closedByUser) return;
     clearTimeout(this.reconnectTimer);
@@ -189,7 +192,9 @@ export class TermTab {
 
   hideOverlay() { if (this.overlay) { this.overlay.remove(); this.overlay = null; } }
 
-  reconnect(automatic = false) {
+  async reconnect(automatic = false) {
+    if (this.isLogging) await this.stopLog();
+    if (this.isLogging || this.app.lockMode || this.dead) return;
     clearTimeout(this.reconnectTimer);
     if (!automatic) this.reconnectStarted = null;
     this.hideOverlay();
@@ -206,6 +211,7 @@ export class TermTab {
     
     this.setStatus('disconnected');
     this.showReconnectOverlay('Bağlantı kullanıcı tarafından kesildi.');
+    if (this.isLogging) void this.stopLog();
   }
 
   setStatus(s) {
@@ -249,11 +255,6 @@ export class TermTab {
   // ---------------------------------------------------------- çıktı
   output(bytes, acknowledged=()=>{}) {
     let text = this.decoder.decode(bytes, { stream: true });
-    if (this.logBuf) {
-      this.logBuf.push(text);
-      this.logBytes += bytes.byteLength;
-      if (this.logBytes >= 20 * 1024 * 1024) { void this.stopLog(); toast('Günlük 20 MB sınırına ulaştı.', 'info'); }
-    }
     if (this.hlRegex && this.term.buffer.active.type === 'normal') text = this.highlight(text);
     this.term.write(text, () => { if (this.shouldScroll('output')) this.term.scrollToBottom(); acknowledged(); });
   }
@@ -456,7 +457,7 @@ export class TermTab {
     const text = this.term.getSelection();
     const editor = el('textarea', { class: 'field-input mono', rows: 16, 'aria-label': 'Seçilen terminal metni' }); editor.value = text;
     openDialog({ title: 'Metin Düzenleyici', icon: 'edit', width: 850, body: editor,
-      buttons: [{ label: 'Kapat' }, { label: 'Şifreli dosya olarak kaydet', onClick: async () => { if(await this.authorizeLog())await this.saveEncrypted(editor.value,this.title+'-secim.rsmlog'); return false; } },
+      buttons: [{ label: 'Kapat' }, { label: 'Şifreli dosya olarak kaydet', onClick: async () => { await this.saveEncryptedText(editor.value, true); return false; } },
         { label: 'Komut alanına aktar', primary: true, onClick: () => {
           document.getElementById('composeInput').value = editor.value;
           requestAnimationFrame(() => void this.app.focusCompose());
@@ -494,30 +495,49 @@ export class TermTab {
     input.focus();
   }
 
-  async authorizeLog(){
-    if(!(await confirmDialog('Terminal çıktısı şifreli olarak kaydedilsin mi? Kayıt, kasa kilitlenince bellekten silinir; kaydederken yerel hedefi seçersiniz.',{title:'Şifreli terminal kaydı',okLabel:'Kaydı başlat'})))return false;
-    await terminal('authorize-log',{id:this.id,generation:this.generation,confirm:true});return true;
+  async startLog() {
+    if (this.isLogging || this.logStarting || this.status !== 'connected') return;
+    this.logStarting = true;
+    try {
+      await terminal('authorize-log', { id: this.id, generation: this.generation, confirm: true });
+      if (this.dead || this.app.lockMode) return;
+      this.isLogging = true;
+      toast('Terminal günlüğü başladı.', 'ok');
+      this.app.updateStatus();
+    } catch (error) { toast(error.message, 'err'); }
+    finally { this.logStarting = false; }
   }
-  async startLog(){
-    if(this.logBuf||this.logStarting)return;this.logStarting=true;
-    try{if(!(await this.authorizeLog()))return;if(this.dead||this.app.lockMode)return;this.logBuf=[];this.logBytes=0;this.logStarted=new Date();toast('Şifreli oturum kaydı başladı.','ok');this.app.updateStatus();}finally{this.logStarting=false;}
+  logSaved(name) {
+    this.isLogging = false;
+    toast('Günlük kaydedildi · ' + name, 'ok');
+    this.app.updateStatus();
   }
-  async saveEncrypted(content,name){return terminal('save-log',{id:this.id,generation:this.generation,confirm:true,content,name,destination:this.session?.options?.log_destination,relative:logPath(this.session?.options||{},this.title,this.logStarted||new Date(),state.prefs.timezone||'Europe/Istanbul').join('/')});}
-  async stopLog(){
-    if(!this.logBuf)return;const snapshot=this.logBuf.join('').replace(ESC_RE,'').replace(/\r(?!\n)/g,'');
-    const name=logPath(this.session?.options||{},this.title,this.logStarted,state.prefs.timezone||'Europe/Istanbul').at(-1);
-    try{const result=await this.saveEncrypted(snapshot,name);if(result){this.logBuf=null;toast('Şifreli kayıt kaydedildi.','ok');}this.app.updateStatus();}catch(error){toast(error.message,'err');}
+  stopLog() {
+    if (this.logSaving) return this.logSaving;
+    if (!this.isLogging) return;
+    this.logSaving = terminal('save-log', { id: this.id, generation: this.generation }).then((result) => {
+      if (this.isLogging) this.logSaved(result.name);
+    }).catch((error) => toast(error.message, 'err')).finally(() => { this.logSaving = null; });
+    return this.logSaving;
   }
-  async saveBuffer(){
-    if(!(await this.authorizeLog()))return;const buf=this.term.buffer.active,lines=[];
-    for(let i=0;i<buf.length;i++)lines.push(buf.getLine(i)?.translateToString(true)??'');
-    await this.saveEncrypted(lines.join('\n'),this.title+'-tampon.rsmlog');
+  async saveBuffer() {
+    if (!(await confirmDialog('Görünür terminal geçmişi şifreli dosyaya kaydedilsin mi?',
+      { title: 'Şifreli terminal kaydı', okLabel: 'Kaydet' }))) return;
+    const buf = this.term.buffer.active, lines = [];
+    for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? '');
+    await this.saveEncryptedText(lines.join('\n'));
+  }
+  async saveEncryptedText(content, selection = false) {
+    const target = { id: this.id, generation: this.generation };
+    await terminal('authorize-log-buffer', { ...target, confirm: true });
+    const result = await terminal('save-log-buffer', { ...target, content, selection });
+    if (result) toast('Şifreli kayıt kaydedildi.', 'ok');
   }
 
   dispose() {
     clearTimeout(this.reconnectTimer);
     this.closedByUser = true;
-    this.dead=true;this.logBuf=null;this.pending=[];state.terminalHandles.delete(this.id);void terminal('close',{id:this.id,generation:this.generation}).catch(()=>{});
+    this.dead=true;this.isLogging=false;this.pending=[];state.terminalHandles.delete(this.id);void terminal('close',{id:this.id,generation:this.generation,discardLog:true}).catch(()=>{});
     this.ro?.disconnect();
     this.term.dispose();
     this.wrap.remove();
