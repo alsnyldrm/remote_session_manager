@@ -1,5 +1,54 @@
 # Remote Session Manager
 
+<p align="center">
+  <strong><a href="https://alsnyldrm.github.io/remote_session_manager/">Windows x64 için indir</a> · <a href="#kurulum">Hızlı başlangıç</a> · <a href="#güncelleme">Güncelleme</a></strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/alsnyldrm/remote_session_manager/actions/workflows/windows-release.yml"><img alt="Windows x64 derleme durumu" src="https://github.com/alsnyldrm/remote_session_manager/actions/workflows/windows-release.yml/badge.svg?branch=main"></a>
+  <a href="https://alsnyldrm.github.io/remote_session_manager/"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/alsnyldrm/remote_session_manager"></a>
+  <img alt="Windows 10 ve 11 x64" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4">
+  <img alt="RDP, SSH ve COM" src="https://img.shields.io/badge/RDP%20%C2%B7%20SSH-COM-238636">
+</p>
+
+<p align="center">
+  <a href="docs/quickstart/en.md">English</a> ·
+  <strong><a href="#kurulum">Türkçe</a></strong> ·
+  <a href="docs/quickstart/de.md">Deutsch</a> ·
+  <a href="docs/quickstart/fr.md">Français</a> ·
+  <a href="docs/quickstart/es.md">Español</a> ·
+  <a href="docs/quickstart/it.md">Italiano</a> ·
+  <a href="docs/quickstart/pt.md">Português</a> ·
+  <a href="docs/quickstart/pt-BR.md">Português (Brasil)</a> ·
+  <a href="docs/quickstart/ro.md">Română</a> ·
+  <a href="docs/quickstart/nl.md">Nederlands</a> ·
+  <a href="docs/quickstart/pl.md">Polski</a> ·
+  <a href="docs/quickstart/ru.md">Русский</a> ·
+  <a href="docs/quickstart/el.md">Ελληνικά</a> ·
+  <a href="docs/quickstart/vi.md">Tiếng Việt</a> ·
+  <a href="docs/quickstart/zh-CN.md">中文（简体）</a> ·
+  <a href="docs/quickstart/ja.md">日本語</a> ·
+  <a href="docs/quickstart/ko.md">한국어</a> ·
+  <a href="docs/quickstart/id.md">Bahasa Indonesia</a> ·
+  <a href="docs/quickstart/th.md">ไทย</a> ·
+  <a href="docs/quickstart/uk.md">Українська</a> ·
+  <a href="docs/quickstart/hi.md">हिन्दी</a> ·
+  <a href="docs/quickstart/cs.md">Čeština</a> ·
+  <a href="docs/quickstart/fa.md">فارسی</a> ·
+  <a href="docs/quickstart/ar.md">العربية</a> ·
+  <a href="docs/quickstart/zh-TW.md">中文（繁體）</a>
+</p>
+
+## Ekran görüntüleri
+
+[![Örnek RDP ve SSH bağlantılarının klasörlere ayrıldığı çalışma alanı](docs/screenshots/calisma-alani.png)](docs/screenshots/calisma-alani.png)
+
+| Kasa oluşturma | Terminal renk paletleri |
+| --- | --- |
+| [![İlk açılışta kasa şifresi belirleme](docs/screenshots/kasa.png)](docs/screenshots/kasa.png) | [![Terminal renk paletleri ve renk önizlemeleri](docs/screenshots/renk-paleti.png)](docs/screenshots/renk-paleti.png) |
+| **RDP bağlantısı** | **SSH bağlantısı** |
+| [![Yeni RDP bağlantısında sunucu ve port ayarları](docs/screenshots/rdp.png)](docs/screenshots/rdp.png) | [![Yeni SSH bağlantısında oturum ve yeniden bağlanma ayarları](docs/screenshots/ssh.png)](docs/screenshots/ssh.png) |
+
 Remote Session Manager, WebRDP çalışma alanını Windows x64'e taşıyan bağımsız bir Electron uygulamasıdır. RDP ve SSH hedeflerine doğrudan, serial aygıtlarına yerel COM portundan bağlanır. Yerel kullanımda uygulama sunucusu, SQL, Python, CDN veya internet bağlantısı gerekmez. Uzak bilgisayara erişmek için o bilgisayarın ağına erişim gerekir.
 
 ## Kurulum
@@ -11,16 +60,6 @@ Kurucu hedef klasörde bir Remote Session Manager kurulumu bulduğunda sağ üst
 Uygulama içinden güncellemeyi onayladığınızda kurucu, uygulama kapandıktan sonra dosya kurulumunun ilerlemesini gösterir. Kurulum mevcut konumda otomatik tamamlanır ve uygulama yeniden açılır. Tüm kullanıcılar için kurulan kopyalarda Windows yönetici onayı isteyebilir.
 
 RDP motoru `src/rdp/` altında JavaScript ile yazılmıştır. Her oturum bir Node.js worker içinde doğrudan hedefe bağlanır. Electron sekmesi motorun çözdüğü ekran karelerini canvas üzerinde gösterir ve klavye ile fare girdisini iletir. Windows paketi Electron ve uygulama kodunu içerir. Kurulum dosyası ve uygulama Authenticode imzası taşımaz.
-
-## Ekran görüntüleri
-
-[![Örnek RDP ve SSH bağlantılarının klasörlere ayrıldığı çalışma alanı](docs/screenshots/calisma-alani.png)](docs/screenshots/calisma-alani.png)
-
-| Kasa oluşturma | Terminal renk paletleri |
-| --- | --- |
-| [![İlk açılışta kasa şifresi belirleme](docs/screenshots/kasa.png)](docs/screenshots/kasa.png) | [![Terminal renk paletleri ve renk önizlemeleri](docs/screenshots/renk-paleti.png)](docs/screenshots/renk-paleti.png) |
-| **RDP bağlantısı** | **SSH bağlantısı** |
-| [![Yeni RDP bağlantısında sunucu ve port ayarları](docs/screenshots/rdp.png)](docs/screenshots/rdp.png) | [![Yeni SSH bağlantısında oturum ve yeniden bağlanma ayarları](docs/screenshots/ssh.png)](docs/screenshots/ssh.png) |
 
 ## RDP, SSH ve seri port
 
