@@ -376,6 +376,10 @@ async function openWindow() {
   mainWindow = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#10070c',
     icon: path.join(ROOT, 'static', 'img', 'logo.png'), autoHideMenuBar: true,
+    ...(process.platform !== 'darwin' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: '#f8edf1', height: 30 },
+    }),
     webPreferences: {
       session: desk, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false,

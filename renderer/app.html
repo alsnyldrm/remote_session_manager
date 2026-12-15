@@ -12,11 +12,13 @@
 <link rel="stylesheet" href="/static/css/vault.css">
 </head>
 <body>
+<div class="window-title" aria-hidden="true">
+  <div class="brand"><img src="/static/img/logo.png" alt=""><span>Remote Session Manager</span></div>
+</div>
 
 <div id="app" class="app" hidden inert>
   <!-- Menü çubuğu -->
   <header class="menubar" id="menubar">
-    <div class="brand"><img src="/static/img/logo.png" alt=""><span>Remote Session Manager</span></div>
     <nav class="menus" id="menus"></nav>
     <div class="menubar-right">
       <button id="exitFullscreen" class="btn fullscreen-exit" hidden title="Tam ekrandan çık (Ctrl+Alt+Enter)"><svg class="ico"><use href="#i-fullscreen"/></svg><span>Tam ekrandan çık</span></button>

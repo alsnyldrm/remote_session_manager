@@ -1,5 +1,5 @@
 .lock-screen {
-  position: fixed; inset: 0; z-index: 2000; display: grid; place-items: safe center;
+  position: fixed; inset: var(--title-height) 0 0; z-index: 2000; display: grid; place-items: safe center;
   overflow-y: auto; padding: 24px; background: radial-gradient(ellipse at 50% 31%, #392031, #170e18 66%);
   color-scheme: dark;
 }
