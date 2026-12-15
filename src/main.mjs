@@ -47,6 +47,10 @@ let updates;
 let updateClock;
 let updateJob = null;
 let lastUpdateCheck = 0;
+const betaFile = path.join(app.getPath('userData'), 'beta-updates.txt');
+let betaUpdates = false;
+let savingBeta = false;
+let updateDecisionPending = false;
 let updateNeedsUnlock = false;
 let photoDialog = false;
 let transferBusy = false;
@@ -145,6 +149,17 @@ function registerHandlers() {
     } else requireValue(action === 'state', tx('Pencere işlemi geçersiz.'));
     return { fullscreen: mainWindow.isFullScreen() };
   });
+  handle('rsm:beta', async (enabled) => {
+    const token = service.acquire();
+    if (enabled === undefined) return betaUpdates;
+    requireValue(typeof enabled === 'boolean' && !savingBeta && !updateDecisionPending, tx('Güncelleme işlemi sürüyor.'), 409);
+    savingBeta = true;
+    try {
+      await atomicWrite(betaFile, enabled ? 'on' : 'off', () => requireValue(service.same(token), tx('Kasa kilitlendi.'), 423));
+      betaUpdates = enabled;
+      return betaUpdates;
+    } finally { savingBeta = false; }
+  });
   handle('rsm:update', () => {
     service.acquire();
     return checkForUpdates(true);
@@ -167,6 +182,7 @@ function registerHandlers() {
 
 function checkForUpdates(manual = false) {
   if (closing || !mainWindow || mainWindow.isDestroyed() || (!manual && !app.isPackaged)) return;
+  if (savingBeta) return { state: 'handled' };
   if (updateJob) return manual ? updateJob.then(() => ({ state: 'handled' })) : updateJob;
   updateJob = runUpdateCheck(manual).finally(() => { updateJob = null; });
   return updateJob;
@@ -185,12 +201,18 @@ async function runUpdateCheck(manual) {
         requireValue(service.same(token), tx('Kasa kilitlendi.'), 423);
       }
     };
-    const result = await updates.check(guard, token?.key);
+    const includeBeta = betaUpdates;
+    const result = await updates.check(guard, token?.key, includeBeta);
+    if (savingBeta || includeBeta !== betaUpdates) {
+      updates.decline(result.id);
+      return { state: 'handled' };
+    }
     updateNeedsUnlock = result.state === 'locked';
     if (result.state !== 'available' || !result.installable) return result;
+    updateDecisionPending = true;
     const notes = result.changes.map((line) => '• ' + tx(line)).join('\n');
     const { response } = await dialog.showMessageBox(mainWindow, {
-      title: tx('Yazılım Güncellemesi'),
+      title: result.beta ? tx('Beta güncellemesi') : tx('Yazılım Güncellemesi'),
       type: 'question',
       message: `${result.version}${tx(" sürümü hazır. Güncellensin mi?")}`,
       detail: [notes, tx('Kurulum sırasında uygulama ve açık oturumlar kapanacak.')].filter(Boolean).join('\n\n'),
@@ -226,7 +248,7 @@ async function runUpdateCheck(manual) {
       }).catch(() => {});
     }
     return { state: 'handled' };
-  }
+  } finally { updateDecisionPending = false; }
 }
 
 async function transfer(action, body) {
@@ -470,6 +492,7 @@ async function start() {
   const updateHelper = app.isPackaged
     ? path.join(process.resourcesPath, 'update', 'RsmUpdate.exe')
     : path.join(app.getAppPath(), 'native', 'out', 'RsmUpdate.exe');
+  betaUpdates = await readFile(betaFile, 'utf8').then(value => value === 'on', () => false);
   updates = new Updates(path.join(app.getPath('userData'), 'updates'), app.getVersion(),
     app.isPackaged && process.platform === 'win32' && process.arch === 'x64' ? async installer => {
       closing = true;

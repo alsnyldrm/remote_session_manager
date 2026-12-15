@@ -299,3 +299,50 @@ test('özel GitHub yetkisi mühürlenir, indirme onayında yeniden alınır ve y
   const reprovisioned = new Updates(newDevice, '1.4.8', launch, { ...options, managedToken: accessToken });
   assert.equal((await reprovisioned.check(guard)).state, 'available');
 });
+
+test('beta katılımı isteğe bağlıdır, yeni imzalı yayın seçilir ve ayrılınca kararlı kanal korunur', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'rsm-beta-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const keys = generateKeyPairSync('ed25519');
+  const repository = 'fixture/rsm';
+  const channel = { repository, publicKey: keys.publicKey.export({ format: 'pem', type: 'spki' }) };
+  const bytes = setupFixture('1.4.44');
+  const manifest = version => {
+    const payload = Buffer.from(JSON.stringify({ format: 1, repository, version, platform: 'win32', arch: 'x64',
+      installer: { name: installerName(version), size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') } }));
+    return JSON.stringify({ payload: payload.toString('base64'), signature: sign(null, payload, keys.privateKey).toString('base64') });
+  };
+  let lists = 0, stable = '1.4.43', beta = '1.4.44', launched = false;
+  const transport = await localGithub(t, (req, res) => {
+    if (req.url.endsWith('/latest/download/manifest.json')) return res.end(manifest(stable));
+    if (req.url === '/repos/fixture/rsm/releases') {
+      lists++;
+      assert.equal(req.headers.authorization, undefined);
+      const entry = version => ({ tag_name: 'v' + version + '-beta.1', prerelease: true, draft: false,
+        assets: ['manifest.json', installerName(version)].map(name => ({ name, state: 'uploaded' })) });
+      return res.end(JSON.stringify([{ ...entry('1.4.99'), draft: true }, entry('1.4.44'), entry('1.4.41')]));
+    }
+    const base = '/fixture/rsm/releases/download/v1.4.44-beta.1/';
+    if (req.url === base + 'manifest.json') return res.end(manifest(beta));
+    if (req.url === base + installerName('1.4.44')) return res.end(bytes);
+    res.writeHead(404); res.end();
+  });
+  const updates = new Updates(directory, '1.4.42', async () => { launched = true; }, { channel, transport });
+  const guard = () => {};
+  assert.equal((await updates.check(guard)).version, stable);
+  assert.equal(lists, 0);
+  const offer = await updates.check(guard, undefined, true);
+  assert.equal(offer.beta, true);
+  assert.equal(offer.version, beta);
+  await updates.approve(offer.id, guard);
+  assert.ok(launched);
+  assert.equal((await updates.check(guard, undefined, false)).version, stable);
+  assert.equal(lists, 1);
+  stable = '1.4.45';
+  assert.equal((await updates.check(guard, undefined, true)).version, stable);
+  beta = '1.4.46';
+  stable = '1.4.43';
+  assert.equal((await updates.check(guard, undefined, true)).version, stable);
+  stable = '1.4.42';
+  await assert.rejects(updates.check(guard, undefined, true), { status: 400 });
+});

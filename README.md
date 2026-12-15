@@ -199,3 +199,9 @@ Uygulama işareti ImageGen ile oluşturuldu. Şeffaf PNG, `renderer/static/img/l
 ## Lisans
 
 Remote Session Manager’ın projeye ait kodu [GNU Genel Kamu Lisansı sürüm 3](LICENSE) (GPL-3.0-only) kapsamında dağıtılır. Üçüncü taraf bileşenlerin kendi lisansları geçerlidir. Her Windows sürümünün kaynak koduna [yayınlar](https://github.com/alsnyldrm/remote_session_manager/releases) sayfasında ilgili sürümün **Source code (zip)** bağlantısından ulaşabilirsiniz.
+
+## Beta güncellemeleri
+
+**Yardım → Beta sürümüne katıl** başlangıçta işaretsizdir. İşaretlediğinizde uygulama kararlı sürümlere ek olarak GitHub’daki imzalı beta yayınlarını da denetler. Kurulum için onayınız gerekir. İşareti kaldırmak kurulu sürümü düşürmez. Bir sonraki daha yeni kararlı sürüm geldiğinde onu alırsınız.
+
+Beta yayını GitHub’da ön sürüm olarak işaretlenir. Her derlemeye benzersiz ve artan sayısal Windows sürümü verilir. Örneğin `v1.4.50-beta.1` etiketi için imzalı `manifest.json` ve `Remote-Session-Manager-1.4.50-win-x64.exe` aynı yayında bulunmalıdır. Sonraki kararlı sürüm daha yüksek bir numara kullanmalıdır.

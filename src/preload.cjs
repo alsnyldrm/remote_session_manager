@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('desktop', Object.freeze({
   exit: () => ipcRenderer.invoke('rsm:exit'),
   windowState: (action) => ipcRenderer.invoke('rsm:window', action),
   onWindowLayout: (handler) => on('rsm:window-layout', handler),
+  betaUpdates: (enabled) => ipcRenderer.invoke('rsm:beta', enabled),
   checkUpdates: () => ipcRenderer.invoke('rsm:update'),
   clipboard: () => ipcRenderer.invoke('rsm:clipboard'),
   terminal: (action, detail) => ipcRenderer.invoke('rsm:terminal',action,detail),

@@ -1,4 +1,8 @@
 export default {
+  "Beta sürümüne katıl": "Join the beta",
+  "Beta güncellemesi": "Beta update",
+  "Kararlı ve beta sürümleri denetlenecek.": "You will receive stable and beta updates.",
+  "Yalnızca kararlı sürümler denetlenecek.": "You will receive stable updates only.",
   "kopyalamak": "copy",
   "Uygulamaya ve Windows kurucusuna İngilizce ve Türkçe dil seçimi ekle": "Choose English or Turkish in your profile and in Windows Setup. English is the default.",
   "Ad": "Name",

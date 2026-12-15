@@ -105,6 +105,8 @@ class App {
     await this.reloadShell();
     if(view!==this.lockView)return;
     this.setAvatar(profile.avatar);
+    this.betaUpdates = await unwrap(window.desktop.betaUpdates());
+    if (view !== this.lockView) return;
     if (!this.started) {
       this.started = true;
       this.buildMenus();
@@ -486,6 +488,13 @@ class App {
     };
     m['Yardım'] = [
       { label: tx('Güncelleme'), icon: 'download', action: updateDialog },
+      { label: tx('Beta sürümüne katıl'), checked: this.betaUpdates, action: async () => {
+        try {
+          this.betaUpdates = await unwrap(window.desktop.betaUpdates(!this.betaUpdates));
+          toast(this.betaUpdates ? tx('Kararlı ve beta sürümleri denetlenecek.') : tx('Yalnızca kararlı sürümler denetlenecek.'), 'ok');
+          if (this.betaUpdates) await updateDialog();
+        } catch (error) { toast(error.message, 'err'); }
+      } },
       { label: tx('Klavye kısayolları'), icon: 'keyboard', action: () => this.shortcutsDialog() },
       { label: tx('Remote Session Manager hakkında'), icon: 'info', action: () => this.aboutDialog() },
     ];

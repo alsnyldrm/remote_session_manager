@@ -102,14 +102,15 @@ export async function requestGithub(url, { repository, accessToken, accept = 'ap
   const apiReleases = '/repos' + releases;
   for (let n = 0; n < 5; n++) {
     const pathname = url.pathname.toLowerCase();
-    const api = url.origin === GITHUB_API && !url.search && pathname.startsWith(apiReleases)
+    const list = url.origin === GITHUB_API && !url.search && pathname === apiReleases.slice(0, -1);
+    const api = list || url.origin === GITHUB_API && !url.search && pathname.startsWith(apiReleases)
       && /^(?:latest|assets\/[1-9]\d{0,15})$/.test(pathname.slice(apiReleases.length));
     requireValue(url.protocol === 'https:' && !url.username && !url.password && !url.hash && !url.port
-      && ((api && accessToken) || (url.origin === GITHUB && pathname.startsWith(releases) && !url.search)
+      && ((list || (api && accessToken)) || (url.origin === GITHUB && pathname.startsWith(releases) && !url.search)
         || ASSET_HOSTS.has(url.hostname)), tx('Güncelleme adresi GitHub yayın kanalıyla eşleşmiyor.'));
     const headers = { accept, 'user-agent': PRODUCT_NAME };
     if (api) {
-      headers.authorization = 'Bearer ' + accessToken;
+      if (accessToken) headers.authorization = 'Bearer ' + accessToken;
       headers['x-github-api-version'] = GITHUB_API_VERSION;
     }
     const response = await send(url, { signal, headers });
@@ -215,7 +216,7 @@ export class Updates {
     }
   }
 
-  check(guard, vaultKey) {
+  check(guard, vaultKey, beta = false) {
     return this.operation(guard, async (check, active) => {
       this.offer = null;
       const { repository } = this.channel;
@@ -243,13 +244,47 @@ export class Updates {
         const url = new URL(repository + '/releases/latest/download/manifest.json', GITHUB + '/');
         manifest = await this.transport(url, { ...options, accept: 'application/json', canBeMissing: true });
       }
-      const release = manifest
+      let release = manifest
         ? verifiedRelease(await readBody(manifest, MANIFEST_LIMIT, tx('Güncelleme bildirimi çok büyük.')), this.channel) : null;
       check();
-      if (!release) return { state: 'missing' };
-      if (metadata) {
+      if (metadata && release) {
         requireValue(metadata.tag_name === 'v' + release.version, tx('GitHub yayın etiketi imzalı sürümle eşleşmiyor.'));
       }
+      let isBeta = false;
+      if (beta && !this.channel.private) {
+        try {
+          const response = await this.transport(new URL('/repos/' + repository + '/releases', GITHUB_API),
+            { ...options, accept: 'application/vnd.github+json' });
+          const releases = json(await readBody(response, RELEASE_LIMIT, tx('GitHub yayın bilgisi çok büyük.')), tx('GitHub yayın bilgisi okunamadı.'));
+          check();
+          let best = release && newerVersion(release.version, this.version) ? release.version : this.version;
+          let tag;
+          for (const entry of releases) {
+            if (entry?.draft || entry?.prerelease !== true || typeof entry.tag_name !== 'string') continue;
+            const version = entry.tag_name.replace(/^v/, '').replace(/-beta(?:\.\d+)?$/, '');
+            if (!entry.tag_name.startsWith('v') || !VERSION.test(version) || !newerVersion(version, best)) continue;
+            if (!['manifest.json', installerName(version)].every(name =>
+              entry.assets?.some(asset => asset.name === name && asset.state === 'uploaded'))) continue;
+            best = version;
+            tag = entry.tag_name;
+          }
+          if (tag) {
+            const base = new URL(repository + '/releases/download/' + tag + '/', GITHUB + '/');
+            const signed = await this.transport(new URL('manifest.json', base), options);
+            const candidate = verifiedRelease(await readBody(signed, MANIFEST_LIMIT, tx('Güncelleme bildirimi çok büyük.')), this.channel);
+            requireValue(candidate.version === best, tx('GitHub yayın etiketi imzalı sürümle eşleşmiyor.'));
+            candidate.url = new URL(installerName(best), base);
+            release = candidate;
+            isBeta = true;
+          }
+        } catch (error) {
+          check();
+          // Keep a verified stable upgrade available during a beta feed outage.
+          if (!release || !newerVersion(release.version, this.version)) throw error;
+        }
+      }
+      check();
+      if (!release) return { state: 'missing' };
       if (!newerVersion(release.version, this.version)) return { state: 'current' };
       if (metadata) {
         release.url = releaseAsset(repository, metadata.assets, installerName(release.version));
@@ -257,7 +292,7 @@ export class Updates {
       }
       const id = randomUUID();
       this.offer = { id, release };
-      return { state: 'available', id, version: release.version, changes: release.changes, installable: Boolean(this.launch) };
+      return { state: 'available', id, ...(isBeta ? { beta: true } : {}), version: release.version, changes: release.changes, installable: Boolean(this.launch) };
     });
   }
 
