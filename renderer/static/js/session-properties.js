@@ -79,13 +79,15 @@ function listEditor(title, initial, columns, editItem, { reorder = true, sideAct
   draw(); return { node: wrap, value: () => data };
 }
 
+const LOGIN_RULE_MASK = '******';
+
 function editLoginRule(rule) {
-  const savedHidden = rule?.send === null;
+  const savedHidden = rule?.hidden === true && Boolean(rule.has_send || rule.send);
   const expect = el('input', { value: rule?.expect || '', maxlength: 4096, 'aria-label': 'Beklenecek metin', autofocus: true });
   const send = el('textarea', { rows: 5, maxlength: 16384, spellcheck: 'false', 'aria-label': 'Gönderilecek metin',
-    placeholder: savedHidden ? 'Boş bırakılırsa kayıtlı gizli metin korunur.' : '' });
-  send.value = rule?.send || '';
-  const hidden = check(rule?.hidden ?? true);
+    placeholder: savedHidden ? LOGIN_RULE_MASK : '' });
+  send.value = savedHidden ? '' : rule?.send || '';
+  const hidden = check(rule?.hidden ?? false);
   const mask = () => send.classList.toggle('masked-login-text', hidden.checked);
   hidden.addEventListener('change', mask);
   mask();
@@ -95,15 +97,13 @@ function editLoginRule(rule) {
       body: el('div', { class: 'form-grid' },
         el('label', {}, 'Beklenecek metin'), expect,
         el('label', {}, 'Gönderilecek metin'), send,
-        el('span'), el('label', { class: 'check-row' }, hidden, 'Metni gizle')),
+        el('span'), el('label', { class: 'check-row' }, hidden, 'Metni gizle'),
+        savedHidden ? hint('Kayıtlı metin maskeli kalır. Bu seçim yalnızca yeni girilen metne uygulanır.') : null),
       buttons: [{ label: 'İptal' }, { label: 'Kaydet', primary: true, onClick: () => {
-        if (savedHidden && !send.value && !hidden.checked) {
-          toast('Gizlemeyi kapatmak için yeni gönderim metni girin.', 'warn');
-          return false;
-        }
+        const keepProtected = savedHidden && send.value === '';
         resolve({
-          id: rule?.id || crypto.randomUUID(), expect: expect.value, send: savedHidden && !send.value ? null : send.value,
-          hidden: hidden.checked, has_send: savedHidden || !!send.value, enter: rule?.enter ?? true, timeout: rule?.timeout ?? 30,
+          id: rule?.id || crypto.randomUUID(), expect: expect.value, send: keepProtected ? rule.send : send.value,
+          hidden: keepProtected || hidden.checked, has_send: keepProtected || !!send.value, enter: rule?.enter ?? true, timeout: rule?.timeout ?? 30,
         });
       } }],
       onClose: () => { send.value = ''; resolve(null); },
@@ -227,7 +227,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   const rulesEnabled = automationToggle('login_rules_enabled', 'Bekle ve gönder kurallarını çalıştır', (row) => !!row.login_rules?.length);
   const savedRules = bulk ? common((row) => row.login_rules || [], null) : s.login_rules;
   const rules = listEditor('Bekle ve gönder', (savedRules || []).map((r) => ({ ...r, send: r.hidden && r.has_send ? null : r.send })),
-    [['Bekle', (r) => r.expect || ''], ['Gönder', (r) => r.hidden && (r.has_send || r.send) ? '••••••' : r.send]],
+    [['Bekle', (r) => r.expect || ''], ['Gönder', (r) => r.hidden && (r.has_send || r.send) ? LOGIN_RULE_MASK : r.send]],
     editLoginRule, { sideActions: true });
   const ruleFields = el('fieldset', { class: 'full login-script-section', 'aria-label': 'Bekle ve gönder kuralları' }, rules.node);
   if (bulk && savedRules === null) p.append(hint('Seçili oturumların kural listeleri farklı. Bir liste uygularsanız mevcut listelerin yerini alır.'));

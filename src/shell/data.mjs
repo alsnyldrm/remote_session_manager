@@ -23,7 +23,7 @@ export function publicAutomation(row,key,uid) {
     login_script:data.login_script||'',
     login_script_name:data.login_script_name||'',
     login_script_parameters:data.login_script_parameters||'',
-    login_rules:(data.login_rules||[]).map(r=>({...r,send:r.hidden?'':r.send,has_send:Boolean(r.send)})),
+    login_rules:(data.login_rules||[]).map(r=>({...r,hidden:r.hidden!==false,send:r.hidden!==false?'':r.send,has_send:Boolean(r.send)})),
   };
 }
 export function automation(body,current,key,uid,id) {
@@ -42,7 +42,8 @@ export function automation(body,current,key,uid,id) {
     requireValue(r && typeof r==='object','Oturum kuralı geçersiz.');
     const old=oldRules.find(x=>x.id===r.id);
     const send=r.send===null && old ? old.send : text(r.send??'',16384);
-    const hidden=r.send===null&&old?.hidden?true:r.hidden!==false;
+    const protectedValue=old&&old.hidden!==false&&send===old.send;
+    const hidden=Boolean(protectedValue)||r.hidden===true;
     return {id: typeof r.id==='string'?text(r.id,64):randomUUID(),expect:text(r.expect??'',4096),send,hidden,enter:r.enter!==false,timeout:integer(Number(r.timeout??30),1,600)};
   });
   return protect(key,uid,id,'automation',JSON.stringify({

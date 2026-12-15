@@ -392,6 +392,28 @@ test('giriş kuralları ve başlangıç komutları ayrı açılır, hızlı iste
  const saved=(await request('GET','/api/sessions')).find(row=>row.id===entry.id);
  assert.equal(saved.login_rules[1].send,'');
  assert.equal(saved.login_rules[1].has_send,true);
+ const unchanged = await request('PUT', '/api/sessions/' + entry.id, {
+   login_rules: [saved.login_rules[0], { ...saved.login_rules[1], send: 'hidden-test-line', hidden: false }],
+ });
+ assert.equal(unchanged.login_rules[1].hidden, true);
+ assert.equal(unchanged.login_rules[1].send, '');
+ const replacement = await request('PUT', '/api/sessions/' + entry.id, {
+   login_rules: [unchanged.login_rules[0], { ...unchanged.login_rules[1], send: 'visible-replacement', hidden: false }],
+ });
+ assert.equal(replacement.login_rules[1].hidden, false);
+ assert.equal(replacement.login_rules[1].send, 'visible-replacement');
+});
+
+test('Bekle alanı boş giriş kuralı geç açılan kabuğa ilk karakteriyle ve bir kez ulaşır', async (t) => {
+  const server = await sshFixture(t, { shellReadyDelay: 250 });
+  const area = await vault(t);
+  const { runtime } = bridge(t, area);
+  await openShell(area, runtime, server.port, {
+    login_rules: [{ expect: '', send: 'conf t', hidden: false }],
+    options: { host_key_policy: 'accept', login_script_delay_ms: 50 },
+  });
+  await until(() => runtime.sessions.get('shell-1')?.conn.automation === null && server.inputs.length);
+  assert.equal(Buffer.concat(server.inputs).toString(), 'conf t\r');
 });
 
 test('SSH jump host ve yerel/uzak TCP tünelleri oturumla birlikte kapanır',async t=>{

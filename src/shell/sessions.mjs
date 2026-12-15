@@ -466,7 +466,7 @@ export class TerminalSessions {
       input.check?.();
     }
   }
-  waitForLoginText(r,input,rule){
+  waitForLoginText(r,input,{expect,timeout},optional=false){
     const signal=r.controller.signal;
     return new Promise((resolve,reject)=>{
       const cleanup=()=>{
@@ -475,12 +475,16 @@ export class TerminalSessions {
         signal.removeEventListener('abort',abort);
       };
       const abort=()=>{cleanup();reject(new UserError(423,'Giriş komut dosyası durduruldu.'));};
-      const timer=setTimeout(()=>{cleanup();reject(new UserError(408,'Bekle/Gönder kuralı zaman aşımına uğradı.'));},rule.timeout*1000);
+      const timer=setTimeout(()=>{
+        cleanup();
+        if(optional)resolve();
+        else reject(new UserError(408,'Bekle/Gönder kuralı zaman aşımına uğradı.'));
+      },timeout*1000);
       signal.addEventListener('abort',abort,{once:true});
       input.check=()=>{
-        const index=input.text.indexOf(rule.expect);
+        const index=expect ? input.text.indexOf(expect) : input.text.length ? 0 : -1;
         if(index<0)return;
-        input.text=input.text.slice(index+rule.expect.length);
+        input.text=input.text.slice(index+expect.length);
         cleanup();
         resolve();
       };
@@ -493,6 +497,12 @@ export class TerminalSessions {
     const input=rules.length?{text:'',decoder:iconv.getDecoder(options.encoding),check:null}:null;
     r.automationInput=input;
     try{
+      if(rules.length&&!rules[0].expect){
+        // SSH can open the channel before a network device is ready for its first input.
+        // A silent shell still starts after a bounded wait.
+        await this.waitForLoginText(r,input,{expect:'',timeout:1},true);
+        await pause(options.login_script_delay_ms,signal);
+      }
       for(const rule of rules){
         this.guard(r);
         if(rule.expect)await this.waitForLoginText(r,input,rule);
