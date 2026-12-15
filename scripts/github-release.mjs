@@ -99,7 +99,9 @@ async function publish() {
   assert.equal(assets[0].size, report.installerBytes);
   assert.equal(assets[2].digest, assets[0].digest, 'Sabit adlı kurucu doğrulanan paketten farklı.');
   assert.equal(assets[2].size, assets[0].size);
-  await writeFile(notes, changes.map((line) => '- ' + line).join('\n') + '\n');
+  await writeFile(notes, changes.map((line) => '- ' + line).join('\n') +
+    '\n\n[Kaynak kodu (ZIP)](https://github.com/' + repository + '/archive/refs/tags/' + tag + '.zip) · ' +
+    '[GPLv3](https://github.com/' + repository + '/blob/' + tag + '/LICENSE)\n');
   const args = ['--repo', repository];
   const existing = JSON.parse(gh('release', 'list', ...args, '--limit', '100', '--json', 'tagName,isDraft'))
     .find((item) => item.tagName === tag);

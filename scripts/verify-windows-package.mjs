@@ -16,6 +16,10 @@ assert.ok(verify,'Paketin çıkarıldığı dizini ikinci argümanla verin.');
 const app=path.resolve(verify),asar=path.join(app,'resources','app.asar');
 const readPackagedFile = (file) => extractFile(asar, path.normalize(file));
 const packageJson=JSON.parse(readPackagedFile('package.json'));
+assert.equal(packageJson.license, 'GPL-3.0-only');
+for (const { from, to } of project.build.win.extraFiles) {
+  assert.deepEqual(await readFile(path.join(app, to)), await readFile(from), to);
+}
 assert.equal(packageJson.version,project.version);assert.equal(project.build.npmRebuild,false);
 const locales = (await readdir(path.join(app, 'locales'))).filter((file) => file.endsWith('.pak')).sort();
 assert.deepEqual(locales, project.build.win.electronLanguages.map((language) => language + '.pak').sort());

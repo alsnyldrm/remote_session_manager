@@ -195,3 +195,7 @@ Uygulama işareti ImageGen ile oluşturuldu. Şeffaf PNG, `renderer/static/img/l
 > Use case: logo-brand. Produce one final app launcher icon for Remote Session Manager, an independent Windows desktop product for managing remote desktop sessions. Design a memorable, original symbol made from two interlocking offset monitor outlines that also form a single continuous connection path, with one small rounded endpoint dot. Use a deep graphite plum rounded-square tile, a luminous warm coral front outline and a restrained pale lilac rear outline. Crisp deliberately simple geometry, generous interior negative space, thick strokes and superb readability at 16–32 pixels. Centered square composition, fill about 88% of the canvas, with genuinely transparent pixels outside the rounded-square tile. Flat premium product identity, minimal controlled tonal shading on tile only. No text, no initials, no mockup, no shadows outside the tile, no texture, no additional icons, no brand references.
 
 </details>
+
+## Lisans
+
+Remote Session Manager’ın projeye ait kodu [GNU Genel Kamu Lisansı sürüm 3](LICENSE) (GPL-3.0-only) kapsamında dağıtılır. Üçüncü taraf bileşenlerin kendi lisansları geçerlidir. Her Windows sürümünün kaynak koduna [yayınlar](https://github.com/alsnyldrm/remote_session_manager/releases) sayfasında ilgili sürümün **Source code (zip)** bağlantısından ulaşabilirsiniz.
