@@ -2,6 +2,9 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { RdpClient } from './client.mjs';
 import { PcscClient } from './pcsc.mjs';
 
+import { setLanguage } from '../../renderer/static/js/language.js';
+
+setLanguage(workerData.language ?? 'tr');
 let identity;
 const post = (event, transfers) => parentPort.postMessage(event, transfers);
 const client = new RdpClient(workerData, {

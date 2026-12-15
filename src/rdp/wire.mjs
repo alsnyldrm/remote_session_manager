@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 // Framing shared by MS-RDPBCGR and MS-CSSP. Readers are bounded by their containing PDU.
 export class RdpError extends Error {
   constructor(message, code = null) {
@@ -6,7 +7,7 @@ export class RdpError extends Error {
   }
 }
 
-export function packetCheck(condition, message = 'Sunucudan geçersiz RDP paketi alındı.') {
+export function packetCheck(condition, message = tx('Sunucudan geçersiz RDP paketi alındı.')) {
   if (!condition) throw new RdpError(message);
 }
 
@@ -66,7 +67,7 @@ export function derLength(length) {
   if (length < 0x80) return bytes(length);
   if (length <= 0xff) return bytes(0x81, length);
   if (length <= 0xffff) return concat(bytes(0x82), be16(length));
-  throw new RdpError('CredSSP veya MCS iletisi boyut sınırını aştı.');
+  throw new RdpError(tx('CredSSP veya MCS iletisi boyut sınırını aştı.'));
 }
 
 export function tlv(tag, ...parts) {
@@ -132,7 +133,7 @@ export class SocketReader {
       const data = this.socket.read(length);
       if (data?.length === length) return data;
       if (data || this.socket.readableEnded || this.socket.destroyed) {
-        throw new RdpError('Sunucu uzak masaüstü bağlantısını kapattı.');
+        throw new RdpError(tx('Sunucu uzak masaüstü bağlantısını kapattı.'));
       }
       await new Promise((resolve) => { this.wakeup = resolve; });
       this.wakeup = null;
@@ -156,10 +157,10 @@ export class SocketReader {
 
   async der() {
     const header = await this.take(2);
-    packetCheck(header[0] === 0x30, 'CredSSP sunucusu geçersiz yanıt gönderdi.');
+    packetCheck(header[0] === 0x30, tx('CredSSP sunucusu geçersiz yanıt gönderdi.'));
     const count = header[1] & 0x7f;
     if (!(header[1] & 0x80)) return concat(header, await this.take(count));
-    packetCheck(count >= 1 && count <= 2, 'CredSSP yanıtının boyutu geçersiz.');
+    packetCheck(count >= 1 && count <= 2, tx('CredSSP yanıtının boyutu geçersiz.'));
     const size = await this.take(count);
     return concat(header, size, await this.take(size.readUIntBE(0, count)));
   }

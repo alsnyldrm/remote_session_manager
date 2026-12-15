@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { randomUUID } from 'node:crypto';
 import { ANSI_COLORS, DEFAULT_SCHEMES } from '../../renderer/static/js/schemes.js';
 import { requireValue } from '../errors.mjs';
@@ -39,7 +40,7 @@ function selectionColor(value) {
 }
 
 function paletteData(id, value) {
-  const error = 'Terminal renk paleti geçersiz.';
+  const error = tx('Terminal renk paleti geçersiz.');
   const source = value?.theme;
   requireValue(typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)
     && typeof value?.name === 'string' && value.name.trim() && value.name.length <= 100 && !value.name.includes('\0')
@@ -59,11 +60,11 @@ function paletteData(id, value) {
 export function validateTerminalPalettes(space) {
   if (space.terminal_palettes === undefined) return;
   const rows = space.terminal_palettes;
-  requireValue(Array.isArray(rows) && rows.length <= LIMIT, 'Terminal renk paleti listesi geçersiz.');
+  requireValue(Array.isArray(rows) && rows.length <= LIMIT, tx('Terminal renk paleti listesi geçersiz.'));
   const ids = new Set();
   for (const row of rows) {
     paletteData(row?.id, row);
-    requireValue(!ids.has(row.id), 'Terminal renk paleti kimliği yineleniyor.');
+    requireValue(!ids.has(row.id), tx('Terminal renk paleti kimliği yineleniyor.'));
     ids.add(row.id);
   }
 }
@@ -71,11 +72,11 @@ export function validateTerminalPalettes(space) {
 export function terminalPaletteOperation(doc, method, id, body) {
   const rows = structuredClone(terminalPalettesOf(doc.space));
   if (method === 'POST' && !id) {
-    requireValue(rows.length < LIMIT, 'En fazla 200 terminal renk paleti saklanabilir.');
+    requireValue(rows.length < LIMIT, tx('En fazla 200 terminal renk paleti saklanabilir.'));
     rows.push(paletteData(randomUUID(), body));
   } else {
     const index = rows.findIndex((row) => row.id === id);
-    requireValue(index >= 0, 'Terminal renk paleti bulunamadı.', 404);
+    requireValue(index >= 0, tx('Terminal renk paleti bulunamadı.'), 404);
     if (method === 'PUT') rows[index] = paletteData(id, body);
     else if (method === 'DELETE') {
       rows.splice(index, 1);
@@ -83,7 +84,7 @@ export function terminalPaletteOperation(doc, method, id, body) {
       for (const connection of doc.space.connections) {
         if (connection.options.color_scheme === id) connection.options.color_scheme = '';
       }
-    } else requireValue(false, 'Terminal renk paleti işlemi geçersiz.');
+    } else requireValue(false, tx('Terminal renk paleti işlemi geçersiz.'));
   }
   doc.space.terminal_palettes = rows;
   return { palettes: rows, active: doc.profile.prefs.color_scheme ?? null };
@@ -104,7 +105,7 @@ export function mergeTerminalPalettes(space, incoming, settings) {
       changed = true;
     }
   }
-  requireValue(result.size <= LIMIT, 'Aktarılan terminal renk paletleri 200 kayıt sınırını aşıyor.');
+  requireValue(result.size <= LIMIT, tx('Aktarılan terminal renk paletleri 200 kayıt sınırını aşıyor.'));
   if (changed) space.terminal_palettes = [...result.values()];
   return changed;
 }

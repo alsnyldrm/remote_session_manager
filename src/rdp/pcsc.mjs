@@ -1,3 +1,4 @@
+import { language } from '../../renderer/static/js/language.js';
 import { spawn } from 'node:child_process';
 import { MessageChannel } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ export function startWindowsBridge(resource, name, allowed, onFailure, maxMessag
   const executable = process.resourcesPath && !process.defaultApp
     ? path.join(process.resourcesPath, resource, name)
     : fileURLToPath(new URL('../../native/out/' + name, import.meta.url));
-  const child = spawn(executable, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(executable, args, { env: { ...process.env, RSM_UI_LANGUAGE: language }, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   const { port1, port2 } = new MessageChannel();
   let pending = Buffer.alloc(0);
   let closed = false;

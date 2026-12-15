@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { Reader, packetCheck } from './wire.mjs';
 import { validateSize } from './protocol.mjs';
 
@@ -16,7 +17,7 @@ function plane(data, size) {
       reader.u8();
       const length = reader.u8();
       const count = length === 255 ? reader.u32() : length + 2;
-      packetCheck(count > 0 && count <= size - offset - 4, 'NSCodec düzlemindeki tekrar uzunluğu geçersiz.');
+      packetCheck(count > 0 && count <= size - offset - 4, tx('NSCodec düzlemindeki tekrar uzunluğu geçersiz.'));
       output.fill(value, offset, offset + count);
       offset += count;
     }
@@ -34,7 +35,7 @@ export function nsCodec(data, width, height) {
   const lengths = [reader.u32(), reader.u32(), reader.u32(), reader.u32()];
   const colorLoss = reader.u8(), subsampling = reader.u8();
   reader.take(2);
-  packetCheck(colorLoss >= 1 && colorLoss <= 7 && subsampling <= 1, 'NSCodec renk ayarları geçersiz.');
+  packetCheck(colorLoss >= 1 && colorLoss <= 7 && subsampling <= 1, tx('NSCodec renk ayarları geçersiz.'));
   const stride = subsampling ? (width + 7) & ~7 : width;
   const chromaSize = subsampling ? (stride / 2) * Math.ceil(height / 2) : width * height;
   const sizes = [stride * height, chromaSize, chromaSize, width * height];
@@ -63,7 +64,7 @@ export function nsCodec(data, width, height) {
 
 // MS-RDPBCGR 2.2.9.2. Surface bits use exclusive right/bottom coordinates.
 export function surfaceCommands(data, desktop, settings) {
-  packetCheck(settings?.surfaceFlags, 'Sunucu müzakere edilmemiş RDP yüzey güncellemeleri gönderdi.');
+  packetCheck(settings?.surfaceFlags, tx('Sunucu müzakere edilmemiş RDP yüzey güncellemeleri gönderdi.'));
   const reader = new Reader(data);
   let decoded = 0;
   while (reader.left) {
@@ -73,7 +74,7 @@ export function surfaceCommands(data, desktop, settings) {
       reader.u32(); // Frame markers do not require an acknowledgement unless negotiated.
       continue;
     }
-    packetCheck(type === 1 || type === 6, 'RDP yüzey komutu desteklenmiyor.');
+    packetCheck(type === 1 || type === 6, tx('RDP yüzey komutu desteklenmiyor.'));
     const x = reader.u16(), y = reader.u16(), right = reader.u16(), bottom = reader.u16();
     const bpp = reader.u8(), flags = reader.u8();
     reader.u8();
@@ -82,7 +83,7 @@ export function surfaceCommands(data, desktop, settings) {
     decoded += width * height;
     packetCheck([8, 15, 16, 24, 32].includes(bpp) && (flags & ~1) === 0 && decoded <= 4096 * 4096
       && x < right && y < bottom && right <= desktop.width && bottom <= desktop.height
-      && right - x <= width && bottom - y <= height, 'RDP yüzey bitmap boyutu veya biçimi geçersiz.');
+      && right - x <= width && bottom - y <= height, tx('RDP yüzey bitmap boyutu veya biçimi geçersiz.'));
     if (flags & 1) reader.take(24);
     const bitmap = reader.take(length);
     if (codec === 0) {
@@ -91,7 +92,7 @@ export function surfaceCommands(data, desktop, settings) {
       desktop.colorLoss = 0;
       desktop.chromaSubsampling = false;
     } else {
-      packetCheck(settings.nsCodec && codec === 1 && bpp === 32, 'Sunucu müzakere edilmemiş bir RDP yüzey kodlayıcısı kullandı.');
+      packetCheck(settings.nsCodec && codec === 1 && bpp === 32, tx('Sunucu müzakere edilmemiş bir RDP yüzey kodlayıcısı kullandı.'));
       const image = nsCodec(bitmap, width, height);
       for (let row = 0; row < bottom - y; row++) {
         const source = row * width * 4;

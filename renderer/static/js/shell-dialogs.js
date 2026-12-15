@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 // Oturum özellikleri, anahtar yöneticisi, hızlı komutlar, vurgulama, seçenekler ve diğer pencereler.
 import { openSessionProperties } from './session-properties.js';
 import { state, get, post, put, del, savePrefs } from './api.js';
@@ -18,7 +19,7 @@ export function sessionDialog(app, session = null, settings = {}) {
 
 export function bulkEditDialog(app, ids, scope = null) {
   return sessionDialog(app, null, {
-    bulkIds: ids, bulkScope: scope, folderName: scope?.all_sessions ? 'Tüm Oturumlar' : '',
+    bulkIds: ids, bulkScope: scope, folderName: scope?.all_sessions ? tx('Tüm Oturumlar') : '',
   });
 }
 
@@ -27,7 +28,7 @@ export function quickCommandManager(app, { setId = null } = {}) {
   let currentSet = chooseQuickSet(setId || state.prefs.quick_command_set)?.id || null;
   let currentFolder = state.quick.sets.find((s) => s.id === currentSet)?.folder_id || null;
   const collapsed = new Set();
-  const setList = el('div', { class: 'props-nav', style: { minHeight: '360px', overflow: 'auto' }, 'aria-label': 'Komut klasörleri' });
+  const setList = el('div', { class: 'props-nav', style: { minHeight: '360px', overflow: 'auto' }, 'aria-label': tx('Komut klasörleri') });
   const right = el('div', { class: 'props-panel' });
 
   const drawSets = () => {
@@ -35,7 +36,7 @@ export function quickCommandManager(app, { setId = null } = {}) {
     const walk = (parent, depth, seen = new Set()) => {
       for (const folder of (state.quick.folders || []).filter((f) => (f.parent_id || null) === parent && !seen.has(f.id))) {
         const line = el('div', { style: { display: 'flex', paddingLeft: `${depth * 12}px` } });
-        const toggle = el('button', { title: `${folder.name}: aç / kapat`, 'aria-expanded': String(!collapsed.has(folder.id)), style: { width: '28px', flex: 'none' } }, icon(collapsed.has(folder.id) ? 'chev-r' : 'chev-d', 'sm'));
+        const toggle = el('button', { title: `${folder.name}${tx(": aç / kapat")}`, 'aria-expanded': String(!collapsed.has(folder.id)), style: { width: '28px', flex: 'none' } }, icon(collapsed.has(folder.id) ? 'chev-r' : 'chev-d', 'sm'));
         toggle.addEventListener('click', () => { collapsed.has(folder.id) ? collapsed.delete(folder.id) : collapsed.add(folder.id); drawSets(); });
         const btn = el('button', { class: !currentSet && currentFolder === folder.id ? 'active' : '', title: quickFolderPath(folder.id), style: { minWidth: '0', flex: '1', textAlign: 'left' } }, icon('folder'), folder.name);
         btn.addEventListener('click', () => { currentFolder = folder.id; currentSet = null; drawSets(); drawCmds(); });
@@ -49,11 +50,11 @@ export function quickCommandManager(app, { setId = null } = {}) {
         btn.addEventListener('dblclick', () => renameSet(set)); setList.append(btn);
       }
     };
-    const root = el('button', { title: 'Kök klasörü seç' }, icon('folder'), 'Hızlı Komutlar');
+    const root = el('button', { title: tx('Kök klasörü seç') }, icon('folder'), tx('Hızlı Komutlar'));
     root.addEventListener('click', () => { currentFolder = null; currentSet = null; drawSets(); drawCmds(); });
     setList.append(root); walk(null, 0);
-    const add = el('button', {}, icon('plus'), 'Yeni küme…'); add.addEventListener('click', addSet);
-    const addFolder = el('button', {}, icon('folder'), 'Yeni klasör…'); addFolder.addEventListener('click', () => editFolder(null));
+    const add = el('button', {}, icon('plus'), tx('Yeni küme…')); add.addEventListener('click', addSet);
+    const addFolder = el('button', {}, icon('folder'), tx('Yeni klasör…')); addFolder.addEventListener('click', () => editFolder(null));
     setList.append(el('div', { class: 'menu-sep' }), addFolder, add);
   };
 
@@ -62,54 +63,54 @@ export function quickCommandManager(app, { setId = null } = {}) {
     if (!set) {
       const folder = (state.quick.folders || []).find((f) => f.id === currentFolder);
       const buttons = el('div', { class: 'list-toolbar' });
-      const add = el('button', { class: 'btn sm' }, icon('plus'), 'Buraya küme ekle'); add.addEventListener('click', addSet); buttons.append(add);
+      const add = el('button', { class: 'btn sm' }, icon('plus'), tx('Buraya küme ekle')); add.addEventListener('click', addSet); buttons.append(add);
       if (folder) {
-        const edit = el('button', { class: 'btn sm' }, icon('edit'), 'Klasörü düzenle / taşı'); edit.addEventListener('click', () => editFolder(folder));
-        const remove = el('button', { class: 'btn sm danger' }, icon('trash'), 'Boş klasörü sil');
+        const edit = el('button', { class: 'btn sm' }, icon('edit'), tx('Klasörü düzenle / taşı')); edit.addEventListener('click', () => editFolder(folder));
+        const remove = el('button', { class: 'btn sm danger' }, icon('trash'), tx('Boş klasörü sil'));
         remove.addEventListener('click', async () => {
-          if (!(await confirmDialog(`"${folder.name}" boş klasörü silinsin mi?`, { danger: true, okLabel: 'Sil' }))) return;
+          if (!(await confirmDialog(`"${folder.name}${tx("\" boş klasörü silinsin mi?")}`, { danger: true, okLabel: tx('Sil') }))) return;
           await del(`/api/quick-command-folders/${folder.id}`); currentFolder = folder.parent_id || null; await reload(false);
         }); buttons.append(edit, remove);
       }
-      right.replaceChildren(el('h3', {}, quickFolderPath(currentFolder) || 'Hızlı Komutlar'), buttons,
-        el('div', { class: 'hint' }, 'Soldan bir komut kümesi seçin. Klasör okları alt klasörleri açar ve kapatır.'));
+      right.replaceChildren(el('h3', {}, quickFolderPath(currentFolder) || tx('Hızlı Komutlar')), buttons,
+        el('div', { class: 'hint' }, tx('Soldan bir komut kümesi seçin. Klasör okları alt klasörleri açar ve kapatır.')));
       return;
     }
     const cmds = state.quick.commands.filter((c) => c.set_id === set.id);
     const tbody = el('tbody', {}, ...cmds.map((c, i) => {
-      const up = el('button', { class: 'tb-btn sm', title: 'Yukarı', disabled: i === 0 }, icon('up'));
+      const up = el('button', { class: 'tb-btn sm', title: tx('Yukarı'), disabled: i === 0 }, icon('up'));
       up.addEventListener('click', () => move(c, -1, cmds));
-      const down = el('button', { class: 'tb-btn sm', title: 'Aşağı', disabled: i === cmds.length - 1 }, icon('chev-d'));
+      const down = el('button', { class: 'tb-btn sm', title: tx('Aşağı'), disabled: i === cmds.length - 1 }, icon('chev-d'));
       down.addEventListener('click', () => move(c, 1, cmds));
-      const duplicate = el('button', { class: 'tb-btn sm', title: 'Çoğalt' }, icon('duplicate'));
+      const duplicate = el('button', { class: 'tb-btn sm', title: tx('Çoğalt') }, icon('duplicate'));
       duplicate.addEventListener('click', async () => {
-        await post('/api/quick-commands', { ...c, label: `${c.label} (kopya)`.slice(0, 120), sort: cmds.length }); await reload();
+        await post('/api/quick-commands', { ...c, label: `${c.label}${tx(" (kopya)")}`.slice(0, 120), sort: cmds.length }); await reload();
       });
-      const ed = el('button', { class: 'tb-btn sm', title: 'Düzenle' }, icon('edit'));
+      const ed = el('button', { class: 'tb-btn sm', title: tx('Düzenle') }, icon('edit'));
       ed.addEventListener('click', () => editCommand(c));
-      const rm = el('button', { class: 'tb-btn sm', title: 'Sil' }, icon('trash'));
-      rm.addEventListener('click', async () => { if (await confirmDialog(`"${c.label}" silinsin mi?`, { danger: true, okLabel: 'Sil' })) { await del(`/api/quick-commands/${c.id}`); await reload(); } });
+      const rm = el('button', { class: 'tb-btn sm', title: tx('Sil') }, icon('trash'));
+      rm.addEventListener('click', async () => { if (await confirmDialog(`"${c.label}${tx("\" silinsin mi?")}`, { danger: true, okLabel: tx('Sil') })) { await del(`/api/quick-commands/${c.id}`); await reload(); } });
       const tr = el('tr', {}, el('td', {}, icon(c.options?.icon || 'terminal', 'sm'), ' ', c.label), el('td', { class: 'mono wrap' }, c.command.length > 90 ? c.command.slice(0, 90) + '…' : c.command), el('td', {}, c.append_enter ? '⏎' : ''), el('td', {}, up, down, duplicate, ed, rm));
       tr.addEventListener('dblclick', () => editCommand(c));
       return tr;
     }));
-    const addBtn = el('button', { class: 'btn sm primary' }, icon('plus'), 'Komut ekle');
+    const addBtn = el('button', { class: 'btn sm primary' }, icon('plus'), tx('Komut ekle'));
     addBtn.addEventListener('click', () => editCommand(null));
-    const renBtn = el('button', { class: 'btn sm' }, icon('edit'), 'Kümeyi yeniden adlandır');
+    const renBtn = el('button', { class: 'btn sm' }, icon('edit'), tx('Kümeyi yeniden adlandır'));
     renBtn.addEventListener('click', () => renameSet(set));
-    const delBtn = el('button', { class: 'btn sm danger' }, icon('trash'), 'Kümeyi sil');
+    const delBtn = el('button', { class: 'btn sm danger' }, icon('trash'), tx('Kümeyi sil'));
     delBtn.addEventListener('click', async () => {
-      if (!(await confirmDialog(`"${set.name}" kümesi ve içindeki ${cmds.length} komut silinsin mi?`, { danger: true, okLabel: 'Sil' }))) return;
+      if (!(await confirmDialog(`"${set.name}${tx("\" kümesi ve içindeki ")}${cmds.length}${tx(" komut silinsin mi?")}`, { danger: true, okLabel: tx('Sil') }))) return;
       await del(`/api/quick-command-sets/${set.id}`);
       currentSet = null;
       await reload();
     });
-    const useBtn = el('button', { class: 'btn sm' }, icon('check'), 'Çubukta göster');
-    useBtn.addEventListener('click', async () => { await savePrefs({ quick_command_set: set.id }); app.renderQuickbar(); toast(`"${set.name}" hızlı komut çubuğunda.`, 'ok'); });
+    const useBtn = el('button', { class: 'btn sm' }, icon('check'), tx('Çubukta göster'));
+    useBtn.addEventListener('click', async () => { await savePrefs({ quick_command_set: set.id }); app.renderQuickbar(); toast(`"${set.name}${tx("\" hızlı komut çubuğunda.")}`, 'ok'); });
     right.replaceChildren(
       el('div', { class: 'list-toolbar' }, addBtn, useBtn, el('span', { class: 'grow' }), renBtn, delBtn),
-      el('div', { class: 'table-wrap' }, el('table', { class: 'grid' }, el('thead', {}, el('tr', {}, el('th', {}, 'Etiket'), el('th', {}, 'Komut'), el('th', {}, 'Enter'), el('th', {}, ''))), tbody)),
-      el('div', { class: 'hint', style: { marginTop: '8px' } }, 'Komutlar kasada şifreli saklanır. Çubuktaki düğmeye tıklamak komutu geçerli gönderim hedefine (sekme / tüm sekmeler) yollar.'));
+      el('div', { class: 'table-wrap' }, el('table', { class: 'grid' }, el('thead', {}, el('tr', {}, el('th', {}, tx('Etiket')), el('th', {}, tx('Komut')), el('th', {}, 'Enter'), el('th', {}, ''))), tbody)),
+      el('div', { class: 'hint', style: { marginTop: '8px' } }, tx('Komutlar kasada şifreli saklanır. Çubuktaki düğmeye tıklamak komutu geçerli gönderim hedefine (sekme / tüm sekmeler) yollar.')));
   };
 
   async function reload(selectFallback = true) {
@@ -118,22 +119,22 @@ export function quickCommandManager(app, { setId = null } = {}) {
     drawSets(); drawCmds(); app.renderQuickbar();
   }
   async function addSet() {
-    const v = await formDialog({ title: 'Yeni Komut Kümesi', fields: [{ name: 'name', label: 'Küme adı' }, { name: 'folder_id', label: 'Klasör', type: 'select', value: currentFolder || '', options: quickFolderOptions() }] });
+    const v = await formDialog({ title: tx('Yeni Komut Kümesi'), fields: [{ name: 'name', label: tx('Küme adı') }, { name: 'folder_id', label: tx('Klasör'), type: 'select', value: currentFolder || '', options: quickFolderOptions() }] });
     if (!v || !v.name.trim()) return;
     const s = await post('/api/quick-command-sets', { name: v.name, sort: state.quick.sets.length, folder_id: v.folder_id || null });
     currentSet = s.id;
     await reload();
   }
   async function renameSet(s) {
-    const v = await formDialog({ title: 'Komut Kümesini Düzenle', fields: [{ name: 'name', label: 'Küme adı', value: s.name }, { name: 'folder_id', label: 'Klasör', type: 'select', value: s.folder_id || '', options: quickFolderOptions() }] });
+    const v = await formDialog({ title: tx('Komut Kümesini Düzenle'), fields: [{ name: 'name', label: tx('Küme adı'), value: s.name }, { name: 'folder_id', label: tx('Klasör'), type: 'select', value: s.folder_id || '', options: quickFolderOptions() }] });
     if (!v || !v.name.trim()) return;
     await put(`/api/quick-command-sets/${s.id}`, { name: v.name, sort: s.sort, folder_id: v.folder_id || null });
     await reload();
   }
   async function editFolder(folder) {
-    const value = await formDialog({ title: folder ? 'Komut Klasörünü Düzenle' : 'Yeni Komut Klasörü', fields: [
-      { name: 'name', label: 'Klasör adı', value: folder?.name || '' },
-      { name: 'parent_id', label: 'Üst klasör', type: 'select', value: folder ? (folder.parent_id || '') : (currentFolder || ''), options: quickFolderOptions(folder?.id) },
+    const value = await formDialog({ title: folder ? tx('Komut Klasörünü Düzenle') : tx('Yeni Komut Klasörü'), fields: [
+      { name: 'name', label: tx('Klasör adı'), value: folder?.name || '' },
+      { name: 'parent_id', label: tx('Üst klasör'), type: 'select', value: folder ? (folder.parent_id || '') : (currentFolder || ''), options: quickFolderOptions(folder?.id) },
     ] });
     if (!value || !value.name.trim()) return;
     const body = { name: value.name, parent_id: value.parent_id || null, sort: folder?.sort || 0 };
@@ -161,7 +162,7 @@ export function quickCommandManager(app, { setId = null } = {}) {
     await reload();
   }
   drawSets(); drawCmds();
-  const dlg = openDialog({ title: 'Hızlı Komutlar', icon: 'bolt', width: 900, body: el('div', { class: 'props' }, setList, right), buttons: [{ label: 'Kapat' }] });
+  const dlg = openDialog({ title: tx('Hızlı Komutlar'), icon: 'bolt', width: 900, body: el('div', { class: 'props' }, setList, right), buttons: [{ label: tx('Kapat') }] });
   dlg.body.style.padding = '0';
 }
 
@@ -176,64 +177,64 @@ export async function quickCommandForm(c, setId) {
   return new Promise((resolve) => {
     let done = false;
     const opts = { type: 'text', target: 'current', icon: 'terminal', color: '', menu_action: 'focus-compose', delay_ms: 150, ...(c?.options || {}) };
-    const label = el('input', { value: c?.label || '', maxlength: 120, 'aria-label': 'Etiket' });
+    const label = el('input', { value: c?.label || '', maxlength: 120, 'aria-label': tx('Etiket') });
     const setSel = select(state.quick.sets.map((s) => ({ value: s.id, label: quickSetPath(s) })), c?.set_id || setId);
-    const type = select(Object.entries(QUICK_TYPES).map(([value, label]) => ({ value, label })), opts.type); type.setAttribute('aria-label', 'Eylem türü');
-    const target = select([{ value: 'current', label: 'Geçerli oturum' }, { value: 'group', label: 'Geçerli sekme grubu' }, { value: 'all', label: 'Tüm bağlı oturumlar' }], opts.target);
-    target.setAttribute('aria-label', 'Çalıştırma hedefi');
-    const ic = select(QUICK_ICONS.map((value) => ({ value, label: value })), opts.icon); ic.setAttribute('aria-label', 'Simge');
-    const color = select([['', 'Varsayılan'], ['#e46868', 'Kırmızı'], ['#e0a15c', 'Turuncu'], ['#e3cf67', 'Sarı'], ['#5fbf8e', 'Yeşil'], ['#7aa7ff', 'Mavi'], ['#b27bea', 'Mor'], ['#62c7d7', 'Camgöbeği'], ['#b9987c', 'Kahverengi'], ['#aab1bb', 'Gri']].map(([value, label]) => ({ value, label })), opts.color);
-    color.setAttribute('aria-label', 'Simge rengi');
+    const type = select(Object.entries(QUICK_TYPES).map(([value, label]) => ({ value, label })), opts.type); type.setAttribute('aria-label', tx('Eylem türü'));
+    const target = select([{ value: 'current', label: tx('Geçerli oturum') }, { value: 'group', label: tx('Geçerli sekme grubu') }, { value: 'all', label: tx('Tüm bağlı oturumlar') }], opts.target);
+    target.setAttribute('aria-label', tx('Çalıştırma hedefi'));
+    const ic = select(QUICK_ICONS.map((value) => ({ value, label: value })), opts.icon); ic.setAttribute('aria-label', tx('Simge'));
+    const color = select([['', tx('Varsayılan')], ['#e46868', tx('Kırmızı')], ['#e0a15c', tx('Turuncu')], ['#e3cf67', tx('Sarı')], ['#5fbf8e', tx('Yeşil')], ['#7aa7ff', tx('Mavi')], ['#b27bea', tx('Mor')], ['#62c7d7', tx('Camgöbeği')], ['#b9987c', tx('Kahverengi')], ['#aab1bb', tx('Gri')]].map(([value, label]) => ({ value, label })), opts.color);
+    color.setAttribute('aria-label', tx('Simge rengi'));
     const iconPreview = icon(opts.icon); iconPreview.style.color = opts.color || 'var(--text)';
     ic.addEventListener('change', () => iconPreview.querySelector('use').setAttribute('href', `#i-${ic.value}`));
     color.addEventListener('change', () => { iconPreview.style.color = color.value || 'var(--text)'; });
-    const menu = select(QUICK_MENU_ACTIONS.map(([value, label]) => ({ value, label })), opts.menu_action); menu.setAttribute('aria-label', 'Menü eylemi');
-    const cmd = el('textarea', { rows: 6, 'aria-label': 'Komut veya betik' }); cmd.value = c?.command || '';
-    const desc = el('textarea', { rows: 2, maxlength: 400, 'aria-label': 'Açıklama' }); desc.value = c?.description || '';
+    const menu = select(QUICK_MENU_ACTIONS.map(([value, label]) => ({ value, label })), opts.menu_action); menu.setAttribute('aria-label', tx('Menü eylemi'));
+    const cmd = el('textarea', { rows: 6, 'aria-label': tx('Komut veya betik') }); cmd.value = c?.command || '';
+    const desc = el('textarea', { rows: 2, maxlength: 400, 'aria-label': tx('Açıklama') }); desc.value = c?.description || '';
     const enter = el('input', { type: 'checkbox', checked: c ? c.append_enter : true });
-    const delay = el('input', { type: 'number', value: opts.delay_ms, min: 0, max: 10000, 'aria-label': 'Satır gecikmesi' });
-    const load = el('button', { class: 'btn sm', type: 'button' }, icon('upload'), 'Betik dosyası seç…');
+    const delay = el('input', { type: 'number', value: opts.delay_ms, min: 0, max: 10000, 'aria-label': tx('Satır gecikmesi') });
+    const load = el('button', { class: 'btn sm', type: 'button' }, icon('upload'), tx('Betik dosyası seç…'));
     load.addEventListener('click', async () => {
       const file = await pickFile('.sh,.txt,.conf'); if (!file) return;
-      if (file.size > 20000) { toast('Betik en fazla 20 KB olabilir.', 'warn'); return; }
+      if (file.size > 20000) { toast(tx('Betik en fazla 20 KB olabilir.'), 'warn'); return; }
       cmd.value = await file.text(); type.value = 'script'; sync();
     });
     const payloadLabel = el('label');
     const payload = el('div', {}, cmd, el('div', { style: { marginTop: '6px' } }, load));
-    const menuLabel = el('label', {}, 'Menü eylemi');
+    const menuLabel = el('label', {}, tx('Menü eylemi'));
     const hint = el('div', { class: 'full hint' });
     const sync = () => {
       const isMenu = type.value === 'menu', isUrl = type.value === 'url';
       payload.hidden = isMenu; payloadLabel.hidden = isMenu; menu.hidden = !isMenu; menuLabel.hidden = !isMenu;
       load.hidden = type.value !== 'script';
       target.disabled = isUrl;
-      payloadLabel.textContent = isUrl ? 'Web adresi' : type.value === 'script' ? 'SSH betiği' : 'Gönderilecek metin';
-      cmd.placeholder = isUrl ? 'https://uygulama.example' : 'SSH oturumuna gönderilecek içerik';
-      hint.textContent = isUrl ? 'Web uygulaması yeni sekmede açılır. Tarayıcı yerel .exe veya Xshell betik motorunu çalıştıramaz.'
-        : type.value === 'script' ? 'Metin / shell betiği seçilen SSH hedefinde gecikmeli ve satır satır gönderilir. Yerel JavaScript/VBScript çalıştırılmaz.'
-        : isMenu ? 'Düğme seçilen uygulama menüsü işlemini gerçekleştirir.' : 'Çok satırlı metinler seçilen gecikmeyle satır satır gönderilir.';
+      payloadLabel.textContent = isUrl ? tx('Web adresi') : type.value === 'script' ? tx('SSH betiği') : tx('Gönderilecek metin');
+      cmd.placeholder = isUrl ? 'https://uygulama.example' : tx('SSH oturumuna gönderilecek içerik');
+      hint.textContent = isUrl ? tx('Web uygulaması yeni sekmede açılır. Tarayıcı yerel .exe veya Xshell betik motorunu çalıştıramaz.')
+        : type.value === 'script' ? tx('Metin / shell betiği seçilen SSH hedefinde gecikmeli ve satır satır gönderilir. Yerel JavaScript/VBScript çalıştırılmaz.')
+        : isMenu ? tx('Düğme seçilen uygulama menüsü işlemini gerçekleştirir.') : tx('Çok satırlı metinler seçilen gecikmeyle satır satır gönderilir.');
     };
     type.addEventListener('change', sync); sync();
     openDialog({
-      title: c ? 'Hızlı Komutu Düzenle' : 'Yeni Hızlı Komut', icon: 'bolt', width: 680,
+      title: c ? tx('Hızlı Komutu Düzenle') : tx('Yeni Hızlı Komut'), icon: 'bolt', width: 680,
       body: el('div', { class: 'form-grid' },
-        el('label', {}, 'Etiket'), label, el('label', {}, 'Küme'), setSel,
-        el('label', {}, 'Açıklama'), desc, el('label', {}, 'Eylem türü'), type,
-        el('label', {}, 'Simge / renk'), el('div', { class: 'inline' }, iconPreview, ic, color),
+        el('label', {}, tx('Etiket')), label, el('label', {}, tx('Küme')), setSel,
+        el('label', {}, tx('Açıklama')), desc, el('label', {}, tx('Eylem türü')), type,
+        el('label', {}, tx('Simge / renk')), el('div', { class: 'inline' }, iconPreview, ic, color),
         menuLabel, menu, payloadLabel, payload,
-        el('label', {}, 'Çalıştırma hedefi'), target,
-        el('label', {}, 'Satırlar arası gecikme (ms)'), delay,
-        el('span'), el('label', { class: 'check-row' }, enter, 'Sonuna Enter ekle'), hint),
-      buttons: [{ label: 'İptal', onClick: () => { done = true; resolve(null); } }, {
-        label: 'Kaydet', primary: true, onClick: () => {
-          if (!label.value.trim() || (type.value !== 'menu' && !cmd.value.trim())) { toast('Etiket ve içerik zorunlu.', 'err'); return false; }
-          if (!setSel.value) { toast('Önce bir komut kümesi oluşturun.', 'err'); return false; }
+        el('label', {}, tx('Çalıştırma hedefi')), target,
+        el('label', {}, tx('Satırlar arası gecikme (ms)')), delay,
+        el('span'), el('label', { class: 'check-row' }, enter, tx('Sonuna Enter ekle')), hint),
+      buttons: [{ label: tx('İptal'), onClick: () => { done = true; resolve(null); } }, {
+        label: tx('Kaydet'), primary: true, onClick: () => {
+          if (!label.value.trim() || (type.value !== 'menu' && !cmd.value.trim())) { toast(tx('Etiket ve içerik zorunlu.'), 'err'); return false; }
+          if (!setSel.value) { toast(tx('Önce bir komut kümesi oluşturun.'), 'err'); return false; }
           if (type.value === 'url') {
             try { const url = new URL(cmd.value.trim()); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(); }
-            catch { toast('Kimlik bilgisi içermeyen bir http / https adresi girin.', 'err'); return false; }
+            catch { toast(tx('Kimlik bilgisi içermeyen bir http / https adresi girin.'), 'err'); return false; }
           }
           const milliseconds = Number(delay.value);
-          if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 10000) { toast('Gecikme 0–10000 ms olmalı.', 'err'); return false; }
+          if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 10000) { toast(tx('Gecikme 0–10000 ms olmalı.'), 'err'); return false; }
           done = true;
           resolve({ set_id: setSel.value, label: label.value.trim(), command: type.value === 'menu' ? '' : cmd.value,
             description: desc.value, append_enter: enter.checked, sort: c?.sort || 0,
@@ -256,9 +257,9 @@ export function highlightManager(app) {
       b.addEventListener('click', () => { current = h.id; drawNav(); drawPanel(); });
       return b;
     }));
-    const add = el('button', {}, icon('plus'), 'Yeni küme…');
+    const add = el('button', {}, icon('plus'), tx('Yeni küme…'));
     add.addEventListener('click', async () => {
-      const v = await formDialog({ title: 'Yeni Vurgulama Kümesi', fields: [{ name: 'name', label: 'Ad' }] });
+      const v = await formDialog({ title: tx('Yeni Vurgulama Kümesi'), fields: [{ name: 'name', label: tx('Ad') }] });
       if (!v?.name) return;
       const h = await post('/api/highlight-sets', { name: v.name, rules: [] });
       current = h.id; await reload();
@@ -267,7 +268,7 @@ export function highlightManager(app) {
   };
   const drawPanel = () => {
     const h = state.highlights.find((x) => x.id === current);
-    if (!h) { panel.replaceChildren(el('div', { class: 'tree-empty' }, 'Bir küme seçin.')); return; }
+    if (!h) { panel.replaceChildren(el('div', { class: 'tree-empty' }, tx('Bir küme seçin.'))); return; }
     const rules = h.rules.map((r) => ({ ...r }));
     const tbody = el('tbody');
     const drawRules = () => {
@@ -279,7 +280,7 @@ export function highlightManager(app) {
         const bold = el('input', { type: 'checkbox', checked: r.bold }); bold.addEventListener('change', () => { r.bold = bold.checked; });
         const fg = el('input', { type: 'color', value: r.fg || '#ffffff' }); fg.addEventListener('input', () => { r.fg = fg.value; });
         const bg = el('input', { type: 'color', value: r.bg || '#000000' });
-        const bgOn = el('input', { type: 'checkbox', checked: !!r.bg, title: 'Arka plan rengi' });
+        const bgOn = el('input', { type: 'checkbox', checked: !!r.bg, title: tx('Arka plan rengi') });
         bg.addEventListener('input', () => { if (bgOn.checked) r.bg = bg.value; });
         bgOn.addEventListener('change', () => { r.bg = bgOn.checked ? bg.value : ''; });
         const rm = el('button', { class: 'tb-btn sm' }, icon('trash'));
@@ -288,31 +289,31 @@ export function highlightManager(app) {
       }));
     };
     drawRules();
-    const addRule = el('button', { class: 'btn sm' }, icon('plus'), 'Kural ekle');
+    const addRule = el('button', { class: 'btn sm' }, icon('plus'), tx('Kural ekle'));
     addRule.addEventListener('click', () => { rules.push({ pattern: '', regex: false, case: false, fg: '#f06f8d', bg: '', bold: true, underline: false }); drawRules(); });
-    const saveBtn = el('button', { class: 'btn sm primary' }, icon('check'), 'Kaydet');
+    const saveBtn = el('button', { class: 'btn sm primary' }, icon('check'), tx('Kaydet'));
     saveBtn.addEventListener('click', async () => {
       try {
         await put(`/api/highlight-sets/${h.id}`, { name: h.name, rules: rules.filter((r) => r.pattern) });
-        await reload(); toast('Vurgulama kümesi kaydedildi.', 'ok');
+        await reload(); toast(tx('Vurgulama kümesi kaydedildi.'), 'ok');
       } catch (e) { toast(e.message, 'err'); }
     });
-    const activeBtn = el('button', { class: 'btn sm' }, icon('check'), state.prefs.highlight_set === h.id ? 'Devre dışı bırak' : 'Etkinleştir');
+    const activeBtn = el('button', { class: 'btn sm' }, icon('check'), state.prefs.highlight_set === h.id ? tx('Devre dışı bırak') : tx('Etkinleştir'));
     activeBtn.addEventListener('click', async () => {
       await savePrefs({ highlight_set: state.prefs.highlight_set === h.id ? null : h.id });
       app.tabs.forEach((t) => t.applyHighlightSet?.()); drawNav(); drawPanel();
     });
-    const delBtn = el('button', { class: 'btn sm danger' }, icon('trash'), 'Sil');
+    const delBtn = el('button', { class: 'btn sm danger' }, icon('trash'), tx('Sil'));
     delBtn.addEventListener('click', async () => {
-      if (!(await confirmDialog(`"${h.name}" silinsin mi?`, { danger: true, okLabel: 'Sil' }))) return;
+      if (!(await confirmDialog(`"${h.name}${tx("\" silinsin mi?")}`, { danger: true, okLabel: tx('Sil') }))) return;
       await del(`/api/highlight-sets/${h.id}`);
       if (state.prefs.highlight_set === h.id) await savePrefs({ highlight_set: null });
       current = null; await reload();
     });
     panel.replaceChildren(
       el('div', { class: 'list-toolbar' }, addRule, saveBtn, activeBtn, el('span', { class: 'grow' }), delBtn),
-      el('div', { class: 'table-wrap' }, el('table', { class: 'grid' }, el('thead', {}, el('tr', {}, ...['Desen', 'Regex', 'Büyük/küçük', 'Kalın', 'Yazı', 'Arka plan', ''].map((x) => el('th', {}, x)))), tbody)),
-      el('div', { class: 'hint', style: { marginTop: '8px' } }, 'Eşleşen sözcükler terminal çıktısında renklendirilir (vim/top gibi tam ekran uygulamalarda devre dışıdır).'));
+      el('div', { class: 'table-wrap' }, el('table', { class: 'grid' }, el('thead', {}, el('tr', {}, ...[tx('Desen'), 'Regex', tx('Büyük/küçük'), tx('Kalın'), tx('Yazı'), tx('Arka plan'), ''].map((x) => el('th', {}, x)))), tbody)),
+      el('div', { class: 'hint', style: { marginTop: '8px' } }, tx('Eşleşen sözcükler terminal çıktısında renklendirilir (vim/top gibi tam ekran uygulamalarda devre dışıdır).')));
   };
   async function reload() {
     state.highlights = await get('/api/highlight-sets');
@@ -320,27 +321,27 @@ export function highlightManager(app) {
     app.tabs.forEach((t) => t.applyHighlightSet?.());
   }
   drawNav(); drawPanel();
-  openDialog({ title: 'Vurgulama Kümeleri', icon: 'highlight', width: 920, body: el('div', { class: 'props' }, nav, panel), buttons: [{ label: 'Kapat' }] }).body.style.padding = '0';
+  openDialog({ title: tx('Vurgulama Kümeleri'), icon: 'highlight', width: 920, body: el('div', { class: 'props' }, nav, panel), buttons: [{ label: tx('Kapat') }] }).body.style.padding = '0';
 }
 
 // ===================================================================== Toplu komut (oturum seçiminden)
 export function bulkCommandDialog(app, sessions) {
-  if (!sessions.length) { toast('Önce sağ panelden oturum seçin (Ctrl/Shift ile çoklu).', 'warn'); return; }
-  const text = el('textarea', { class: 'field-input', rows: 8, placeholder: 'Seçili tüm oturumlara gönderilecek komut(lar)…' });
-  const quickSel = select([{ value: '', label: '— Hızlı komuttan seç —' }, ...state.quick.commands.map((c) => ({ value: c.id, label: c.label }))], '');
+  if (!sessions.length) { toast(tx('Önce sağ panelden oturum seçin (Ctrl/Shift ile çoklu).'), 'warn'); return; }
+  const text = el('textarea', { class: 'field-input', rows: 8, placeholder: tx('Seçili tüm oturumlara gönderilecek komut(lar)…') });
+  const quickSel = select([{ value: '', label: tx('— Hızlı komuttan seç —') }, ...state.quick.commands.map((c) => ({ value: c.id, label: c.label }))], '');
   quickSel.addEventListener('change', () => { const c = state.quick.commands.find((x) => x.id === quickSel.value); if (c) text.value = c.command; });
   const reuse = el('input', { type: 'checkbox', checked: true });
   openDialog({
-    title: `Toplu Komut — ${sessions.length} oturum`, icon: 'broadcast', width: 620,
+    title: `${tx("Toplu Komut — ")}${sessions.length}${tx(" oturum")}`, icon: 'broadcast', width: 620,
     body: el('div', { class: 'form-grid' },
-      el('label', {}, 'Hedefler'), el('div', { class: 'hint' }, sessions.map((s) => s.name).join(', ')),
-      el('label', {}, 'Hızlı komut'), quickSel,
-      el('label', {}, 'Komut'), text,
-      el('span'), el('label', { class: 'check-row' }, reuse, 'Açık sekmesi olan oturumlarda mevcut sekmeyi kullan'),
-      el('div', { class: 'full hint' }, 'Kapalı oturumlar yeni sekmede açılır; bağlantı kurulunca komut otomatik gönderilir.')),
-    buttons: [{ label: 'İptal' }, {
-      label: 'Gönder', primary: true, icon: 'send', onClick: () => {
-        if (!text.value.trim()) { toast('Komut boş.', 'warn'); return false; }
+      el('label', {}, tx('Hedefler')), el('div', { class: 'hint' }, sessions.map((s) => s.name).join(', ')),
+      el('label', {}, tx('Hızlı komut')), quickSel,
+      el('label', {}, tx('Komut')), text,
+      el('span'), el('label', { class: 'check-row' }, reuse, tx('Açık sekmesi olan oturumlarda mevcut sekmeyi kullan')),
+      el('div', { class: 'full hint' }, tx('Kapalı oturumlar yeni sekmede açılır; bağlantı kurulunca komut otomatik gönderilir.'))),
+    buttons: [{ label: tx('İptal') }, {
+      label: tx('Gönder'), primary: true, icon: 'send', onClick: () => {
+        if (!text.value.trim()) { toast(tx('Komut boş.'), 'warn'); return false; }
         const payload = text.value.replace(/\r?\n/g, '\r') + (text.value.endsWith('\n') ? '' : '\r');
         app.sendToSessions(sessions, payload, reuse.checked);
         return true;

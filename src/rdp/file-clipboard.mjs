@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { le32 } from './wire.mjs';
 
 const DESCRIPTOR = 592;
@@ -81,7 +82,7 @@ export class LocalClipboardSource {
       const group = fileGroup(data.subarray(8));
       if (group) return { id, ...group };
     }
-    this.notify({ type: 'resource-warning', message: 'Yerel panodaki dosya seçimi hazırlanamadı.' });
+    this.notify({ type: 'resource-warning', message: tx('Yerel panodaki dosya seçimi hazırlanamadı.') });
     return null;
   }
 

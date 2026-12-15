@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('desktop', Object.freeze({
   request: (method, route, body) => ipcRenderer.invoke('rsm:request', method, route, body),
   photo: (action) => ipcRenderer.invoke('rsm:photo', action),
   transfer: (action, body) => ipcRenderer.invoke('rsm:transfer', action, body),
+  setLanguage: (code, applyNow) => ipcRenderer.invoke('rsm:language', code, applyNow),
   exit: () => ipcRenderer.invoke('rsm:exit'),
   windowState: (action) => ipcRenderer.invoke('rsm:window', action),
   onWindowLayout: (handler) => on('rsm:window-layout', handler),

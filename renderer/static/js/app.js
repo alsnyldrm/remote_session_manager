@@ -1,3 +1,5 @@
+import { DEFAULT_PALETTES } from './palette-data.js';
+import { tx, language, paletteLabels } from './language.js';
 import { installShell, newConnection as newUnifiedConnection, editConnection as editUnifiedConnection, connectionProtocol, symbols, terminalTab } from './shell-ui.js';
 import { TermTab } from './terminal-tab.js';
 import { sessionDialog } from './shell-dialogs.js';
@@ -18,27 +20,27 @@ import { recordTab, recordingLibrary, shareTab, watchSession } from './session-m
 import { openTransferManager } from './transfer.js';
 
 const DISPLAY_STATUS = {
-  fixed: 'Sabit çözünürlük',
-  pending: 'Uzak çözünürlük bekleniyor',
-  limited: 'Sunucu çözünürlük sınırı',
-  rejected: 'Sunucu boyutu uygulamadı',
-  unavailable: 'Uzak ekran kanalı hazır değil',
+  fixed: tx('Sabit çözünürlük'),
+  pending: tx('Uzak çözünürlük bekleniyor'),
+  limited: tx('Sunucu çözünürlük sınırı'),
+  rejected: tx('Sunucu boyutu uygulamadı'),
+  unavailable: tx('Uzak ekran kanalı hazır değil'),
 };
 const DISPLAY_CHANNEL_STATUS = {
-  'waiting-dvc': 'Dinamik kanal kurulmadı',
-  'waiting-open': 'Sunucu ekran kanalını açmadı',
-  'waiting-caps': 'Sunucu ekran sınırlarını bildirmedi',
-  closed: 'Uzak ekran kanalı kapandı',
+  'waiting-dvc': tx('Dinamik kanal kurulmadı'),
+  'waiting-open': tx('Sunucu ekran kanalını açmadı'),
+  'waiting-caps': tx('Sunucu ekran sınırlarını bildirmedi'),
+  closed: tx('Uzak ekran kanalı kapandı'),
 };
 const VAULT_LOCK_MESSAGES = {
-  timeout: 'Hareketsizlik süresi dolduğu için kasa kilitlendi.',
-  screen: 'Yerel Windows oturumu kilitlendiği için kasa kilitlendi.',
-  suspend: 'Bilgisayar uykuya geçtiği için kasa kilitlendi.',
-  process: 'Arayüz işlemi yeniden başlatıldığı için kasa kilitlendi.',
+  timeout: tx('Hareketsizlik süresi dolduğu için kasa kilitlendi.'),
+  screen: tx('Yerel Windows oturumu kilitlendiği için kasa kilitlendi.'),
+  suspend: tx('Bilgisayar uykuya geçtiği için kasa kilitlendi.'),
+  process: tx('Arayüz işlemi yeniden başlatıldığı için kasa kilitlendi.'),
 };
 
 const $ = (id) => document.getElementById(id);
-const sortFn = (a, b) => ((a.sort || 0) - (b.sort || 0)) || a.name.localeCompare(b.name, 'tr', { numeric: true });
+const sortFn = (a, b) => ((a.sort || 0) - (b.sort || 0)) || a.name.localeCompare(b.name, language, { numeric: true });
 const K = { CTRL: 0xffe3, ALT: 0xffe9, DEL: 0xffff, END: 0xff57, LEFT: 0xff51, RIGHT: 0xff53, ENTER: 0xff0d, WIN: 0xffeb, ESC: 0xff1b, TAB: 0xff09 };
 
 class App {
@@ -79,7 +81,7 @@ class App {
     $('lockForgot').addEventListener('click', () => this.forgotPassword());
     $('vaultForm').addEventListener('input', () => this.vaultInput());
     this.version = st.version;
-    $('stVersion').textContent = `Sürüm ${st.version}`;
+    $('stVersion').textContent = `${tx("Sürüm ")}${st.version}`;
     this.connectPresence(st);
     this.bindActivity();
     this.bindRdpLayout();
@@ -99,7 +101,7 @@ class App {
     if (view !== this.lockView) return;
     state.tree = tree;
     state.credentials = credentials;
-    state.palettes = palettes;
+    state.palettes = paletteLabels(palettes, DEFAULT_PALETTES);
     await this.reloadShell();
     if(view!==this.lockView)return;
     this.setAvatar(profile.avatar);
@@ -181,31 +183,31 @@ class App {
     $('vaultChoices').hidden = !found;
     this.refitAll();
     const titles = {
-      found: 'Kasa yedeği bulundu', setup: 'Kasa şifresi oluşturun', new: 'Yeni kasa oluştur',
-      restore: 'Yerel kasa yedeğini aç', import: 'Şifreli çalışma alanı aç', unlock: 'Kasa kilitli',
+      found: tx('Kasa yedeği bulundu'), setup: tx('Kasa şifresi oluşturun'), new: tx('Yeni kasa oluştur'),
+      restore: tx('Yerel kasa yedeğini aç'), import: tx('Şifreli çalışma alanı aç'), unlock: tx('Kasa kilitli'),
     };
     const copy = {
-      found: 'Belgeler’deki şifreli çalışma alanından devam edin veya yeni bir kasa oluşturun.',
+      found: tx('Belgeler’deki şifreli çalışma alanından devam edin veya yeni bir kasa oluşturun.'),
       setup: this.vaultStatus?.legacy_workspace
-        ? 'Eski kasa dosyalarının şifreli yedeği korundu. Yeni bir kasa oluşturabilir veya taşınabilir dosya açabilirsiniz.'
-        : 'Bağlantı kasanız için en az 12 karakterli bir şifre belirleyin.',
+        ? tx('Eski kasa dosyalarının şifreli yedeği korundu. Yeni bir kasa oluşturabilir veya taşınabilir dosya açabilirsiniz.')
+        : tx('Bağlantı kasanız için en az 12 karakterli bir şifre belirleyin.'),
       new: this.vaultStatus?.has_vault
-        ? 'Mevcut kasa şifreli olarak arşivlenecek. En az 12 karakterli yeni bir şifre belirleyin.'
-        : 'Bulunan şifreli yedek korunacak. En az 12 karakterli bir şifre belirleyin.',
-      restore: 'Yedek alınırken kullanılan kasa şifresini girin.',
-      import: 'Dosyanın kasa şifresini girin.',
-      unlock: 'Çalışma alanını açmak için kasa şifrenizi girin.',
+        ? tx('Mevcut kasa şifreli olarak arşivlenecek. En az 12 karakterli yeni bir şifre belirleyin.')
+        : tx('Bulunan şifreli yedek korunacak. En az 12 karakterli bir şifre belirleyin.'),
+      restore: tx('Yedek alınırken kullanılan kasa şifresini girin.'),
+      import: tx('Dosyanın kasa şifresini girin.'),
+      unlock: tx('Çalışma alanını açmak için kasa şifrenizi girin.'),
     };
     $('lockTitle').textContent = titles[mode];
     $('lockText').textContent = message || copy[mode];
-    $('vaultSubmit').textContent = create ? 'Şifreyi kaydet ve kasayı aç' : 'Kasayı aç';
+    $('vaultSubmit').textContent = create ? tx('Şifreyi kaydet ve kasayı aç') : tx('Kasayı aç');
     $('vaultConfirmField').hidden = !create;
     $('configOpen').hidden = opening || mode === 'new';
     $('configCancel').hidden = !(opening || mode === 'new' || (found && this.vaultStatus.has_vault));
     $('vaultMore').hidden = mode !== 'unlock';
     $('lockForgot').hidden = mode !== 'unlock';
     $('lockError').textContent = this.vaultStatus?.password_locked_until
-      ? 'Çok fazla hatalı deneme yapıldı. Tekrar denemeden önce bekleyin.' : '';
+      ? tx('Çok fazla hatalı deneme yapıldı. Tekrar denemeden önce bekleyin.') : '';
     this.vaultFeedback('idle');
     this.clearVaultForm();
     this.busyVault(false);
@@ -259,13 +261,13 @@ class App {
     const view = this.lockView;
     const file = await pickFile('.rsmcfg');
     if (!file || this.lockView !== view) return;
-    if (file.size > 64 * 1024 * 1024) { toast('Çalışma alanı en fazla 64 MB olabilir.', 'err'); return; }
+    if (file.size > 64 * 1024 * 1024) { toast(tx('Çalışma alanı en fazla 64 MB olabilir.'), 'err'); return; }
     if (this.vaultStatus?.has_vault && !await confirmDialog(
-      'Dosya açıldığında mevcut şifreli kasanız yedeklenir.', { title: 'Çalışma alanını değiştir', okLabel: 'Devam et', parent: $('lockScreen') },
+      tx('Dosya açıldığında mevcut şifreli kasanız yedeklenir.'), { title: tx('Çalışma alanını değiştir'), okLabel: tx('Devam et'), parent: $('lockScreen') },
     )) return;
     if (this.lockView !== view) return;
     this.configFile = file;
-    this.showLock('import', file.name + ' dosyasının kasa şifresini girin.');
+    this.showLock('import', file.name + tx(' dosyasının kasa şifresini girin.'));
   }
 
   async submitVault() {
@@ -280,9 +282,9 @@ class App {
     $('lockError').textContent = '';
     this.vaultFeedback('checking');
     try {
-      if (!password) throw new Error('Kasa şifresini girin.');
-      if (create && password.trim().length < 12) throw new Error('Kasa şifresi en az 12 karakter olmalıdır.');
-      if (create && password !== confirm) throw new Error('Kasa şifreleri eşleşmiyor.');
+      if (!password) throw new Error(tx('Kasa şifresini girin.'));
+      if (create && password.trim().length < 12) throw new Error(tx('Kasa şifresi en az 12 karakter olmalıdır.'));
+      if (create && password !== confirm) throw new Error(tx('Kasa şifreleri eşleşmiyor.'));
       this.clearVaultForm();
       const body = mode === 'import'
         ? { password, confirm: true, bytes: new Uint8Array(await this.configFile.arrayBuffer()) }
@@ -301,7 +303,7 @@ class App {
       applyPersonalization();
       if (this.lockView !== view) return;
       this.vaultFeedback('success');
-      $('lockTitle').textContent = 'Kasa açıldı';
+      $('lockTitle').textContent = tx('Kasa açıldı');
       const motion = this.pulseVault($('lockEmblem'), [{ transform: 'scale(.84)', opacity: .55 },
         { transform: 'scale(1.12)', opacity: 1, offset: .54 }, { transform: 'scale(1)', opacity: 1 }], 410);
       await Promise.all([this.start(), motion?.finished.catch(() => {})]);
@@ -326,9 +328,9 @@ class App {
 
   async forgotPassword() {
     const v = await formDialog({
-      title: 'Kasayı sıfırla', icon: 'warning', okLabel: 'Kasayı sıfırla', parent: $('lockScreen'),
-      intro: 'Mevcut şifreli kasa yedeklenir. Yeni kasa boş açılır. Onaylamak için SIFIRLA yazın.',
-      fields: [{ name: 'confirm', label: 'Onay', placeholder: 'SIFIRLA' }],
+      title: tx('Kasayı sıfırla'), icon: 'warning', okLabel: tx('Kasayı sıfırla'), parent: $('lockScreen'),
+      intro: tx('Mevcut şifreli kasa yedeklenir. Yeni kasa boş açılır. Onaylamak için SIFIRLA yazın.'),
+      fields: [{ name: 'confirm', label: tx('Onay'), placeholder: tx('SIFIRLA') }],
     });
     if (!v) return;
     try {
@@ -341,7 +343,7 @@ class App {
 
   async lock() {
     await post('/api/vault/lock');
-    if (!this.lockMode) this.showLock('unlock', 'Kasa kilitlendi.');
+    if (!this.lockMode) this.showLock('unlock', tx('Kasa kilitlendi.'));
   }
 
   connectPresence(initial) {
@@ -411,8 +413,8 @@ class App {
     const use = pill.querySelector('use');
     if (use.getAttribute('href') !== glyph) use.setAttribute('href', glyph);
     const left = this.vaultDeadline === null ? null : Math.max(0, Math.ceil((this.vaultDeadline - performance.now()) / 1000));
-    const text = this.lockMode ? 'Kasa kilitli' : left === null ? 'Kasa açık · süresiz'
-      : `Kasa açık · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const text = this.lockMode ? tx('Kasa kilitli') : left === null ? tx('Kasa açık · süresiz')
+      : `${tx("Kasa açık · ")}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     if (t.textContent !== text) t.textContent = text;
     pill.classList.toggle('warn', !this.lockMode && left !== null && left < 60);
   }
@@ -425,67 +427,67 @@ class App {
     const sc = this.selectedConnections();
     const m = {
       Dosya: [
-        { label: 'Yeni bağlantı…', icon: 'plus', shortcut: 'Alt+N', action: () => this.newConnection() },
-        { label: 'Yeni klasör…', icon: 'folder-plus', action: () => this.newFolder(this.selectedFolderId()) },
-        { label: 'Hızlı bağlan', icon: 'connect', shortcut: 'Ctrl+Shift+T', action: () => this.focusAddress() },
+        { label: tx('Yeni bağlantı…'), icon: 'plus', shortcut: 'Alt+N', action: () => this.newConnection() },
+        { label: tx('Yeni klasör…'), icon: 'folder-plus', action: () => this.newFolder(this.selectedFolderId()) },
+        { label: tx('Hızlı bağlan'), icon: 'connect', shortcut: 'Ctrl+Shift+T', action: () => this.focusAddress() },
         '-',
-        { label: 'Kasa aktarım aracı…', icon: 'export', action: () => openTransferManager(this) },
+        { label: tx('Kasa aktarım aracı…'), icon: 'export', action: () => openTransferManager(this) },
         '-',
-        { label: 'Kasayı kilitle', icon: 'lock', shortcut: 'Ctrl+Alt+L', action: () => this.lock() },
-        { label: 'Uygulamadan çık', icon: 'logout', action: () => unwrap(window.desktop.exit()) },
+        { label: tx('Kasayı kilitle'), icon: 'lock', shortcut: 'Ctrl+Alt+L', action: () => this.lock() },
+        { label: tx('Uygulamadan çık'), icon: 'logout', action: () => unwrap(window.desktop.exit()) },
       ],
       Düzen: [
-        { label: 'Özellikler…', icon: 'props', shortcut: 'F2', disabled: !this.sel.size, action: () => this.sideAction('properties') },
-        { label: 'Çoğalt', icon: 'duplicate', disabled: sc.length !== 1 || this.selectedFolders().length > 0, action: () => this.duplicate(sc[0]) },
-        { label: 'Yeniden adlandır…', icon: 'edit', disabled: this.sel.size !== 1, action: () => this.renameSelected() },
-        { label: 'Klasöre taşı…', icon: 'folder-open', disabled: !this.sel.size, action: () => this.moveSelected() },
-        { label: 'Simge ve renk…', icon: 'palette', disabled: !this.sel.size, action: () => this.styleSelected() },
+        { label: tx('Özellikler…'), icon: 'props', shortcut: 'F2', disabled: !this.sel.size, action: () => this.sideAction('properties') },
+        { label: tx('Çoğalt'), icon: 'duplicate', disabled: sc.length !== 1 || this.selectedFolders().length > 0, action: () => this.duplicate(sc[0]) },
+        { label: tx('Yeniden adlandır…'), icon: 'edit', disabled: this.sel.size !== 1, action: () => this.renameSelected() },
+        { label: tx('Klasöre taşı…'), icon: 'folder-open', disabled: !this.sel.size, action: () => this.moveSelected() },
+        { label: tx('Simge ve renk…'), icon: 'palette', disabled: !this.sel.size, action: () => this.styleSelected() },
         '-',
-        { label: 'Tümünü seç', shortcut: 'Ctrl+A', action: () => { this.sel = new Set(state.tree.connections.map((c) => `c:${c.id}`)); this.renderTree(); } },
-        { label: 'Sil', icon: 'trash', danger: true, shortcut: 'Del', disabled: !this.sel.size, action: () => this.sideAction('delete-selected') },
+        { label: tx('Tümünü seç'), shortcut: 'Ctrl+A', action: () => { this.sel = new Set(state.tree.connections.map((c) => `c:${c.id}`)); this.renderTree(); } },
+        { label: tx('Sil'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !this.sel.size, action: () => this.sideAction('delete-selected') },
       ],
       Görünüm: [
-        { label: 'Bağlantı yöneticisi', checked: p.show_sidebar !== false, shortcut: 'F9', action: () => this.toggleSidebar() },
-        { label: 'Paneli sola taşı', checked: p.sidebar_side === 'left', action: () => this.setChromePrefs({ sidebar_side: 'left', show_sidebar: true }) },
-        { label: 'Paneli sağa taşı', checked: p.sidebar_side !== 'left', action: () => this.setChromePrefs({ sidebar_side: 'right', show_sidebar: true }) },
-        { label: 'Paneli otomatik gizle', checked: !!p.sidebar_autohide, action: () => this.setChromePrefs({ sidebar_autohide: !p.sidebar_autohide, show_sidebar: true }) },
-        { label: 'Öğe ayrıntıları', checked: p.show_details !== false, action: () => this.setChromePrefs({ show_details: p.show_details === false }) },
-        { label: 'Araç çubuğu', checked: p.show_toolbar !== false, action: () => this.setChromePrefs({ show_toolbar: p.show_toolbar === false }) },
-        { label: 'Adres çubuğu', checked: p.show_addressbar !== false, action: () => this.setChromePrefs({ show_addressbar: p.show_addressbar === false }) },
+        { label: tx('Bağlantı yöneticisi'), checked: p.show_sidebar !== false, shortcut: 'F9', action: () => this.toggleSidebar() },
+        { label: tx('Paneli sola taşı'), checked: p.sidebar_side === 'left', action: () => this.setChromePrefs({ sidebar_side: 'left', show_sidebar: true }) },
+        { label: tx('Paneli sağa taşı'), checked: p.sidebar_side !== 'left', action: () => this.setChromePrefs({ sidebar_side: 'right', show_sidebar: true }) },
+        { label: tx('Paneli otomatik gizle'), checked: !!p.sidebar_autohide, action: () => this.setChromePrefs({ sidebar_autohide: !p.sidebar_autohide, show_sidebar: true }) },
+        { label: tx('Öğe ayrıntıları'), checked: p.show_details !== false, action: () => this.setChromePrefs({ show_details: p.show_details === false }) },
+        { label: tx('Araç çubuğu'), checked: p.show_toolbar !== false, action: () => this.setChromePrefs({ show_toolbar: p.show_toolbar === false }) },
+        { label: tx('Adres çubuğu'), checked: p.show_addressbar !== false, action: () => this.setChromePrefs({ show_addressbar: p.show_addressbar === false }) },
         '-',
-        { label: 'Tam ekran', icon: 'fullscreen', shortcut: 'Ctrl+Alt+Enter', action: () => this.fullscreen() },
+        { label: tx('Tam ekran'), icon: 'fullscreen', shortcut: 'Ctrl+Alt+Enter', action: () => this.fullscreen() },
       ],
       Oturum: [
-        { label: 'Bağlan', icon: 'connect', shortcut: 'Enter', disabled: !sc.length, action: () => this.sideAction('open-selected') },
-        { label: 'Yeniden bağlan', icon: 'reconnect', disabled: !t, action: () => t.reconnect() },
-        { label: 'Bağlantıyı kes', icon: 'disconnect', disabled: !on, action: () => t.disconnect() },
+        { label: tx('Bağlan'), icon: 'connect', shortcut: 'Enter', disabled: !sc.length, action: () => this.sideAction('open-selected') },
+        { label: tx('Yeniden bağlan'), icon: 'reconnect', disabled: !t, action: () => t.reconnect() },
+        { label: tx('Bağlantıyı kes'), icon: 'disconnect', disabled: !on, action: () => t.disconnect() },
         '-',
-        { label: 'Ctrl+Alt+Del gönder', icon: 'keyboard', shortcut: 'Ctrl+Alt+End', disabled: !on, action: () => t.sendCtrlAltDel() },
-        { label: 'Tuş gönder', icon: 'keyboard', disabled: !on, submenu: () => this.keysMenu(t) },
-        { label: 'Uzak panoya metin gönder…', icon: 'paste', disabled: !on || !t?.conn.options.clipboard, action: () => this.pasteText(t) },
-        { label: 'Uzak panodan metin al…', icon: 'copy', disabled: !on || !t?.conn.options.clipboard, action: () => t.readClipboard() },
+        { label: tx('Ctrl+Alt+Del gönder'), icon: 'keyboard', shortcut: 'Ctrl+Alt+End', disabled: !on, action: () => t.sendCtrlAltDel() },
+        { label: tx('Tuş gönder'), icon: 'keyboard', disabled: !on, submenu: () => this.keysMenu(t) },
+        { label: tx('Uzak panoya metin gönder…'), icon: 'paste', disabled: !on || !t?.conn.options.clipboard, action: () => this.pasteText(t) },
+        { label: tx('Uzak panodan metin al…'), icon: 'copy', disabled: !on || !t?.conn.options.clipboard, action: () => t.readClipboard() },
         '-',
-        { label: t?.recording ? 'Kaydı durdur' : 'Oturumu kaydet…', icon: 'monitor', disabled: !on, action: () => recordTab(t) },
-        { label: t?.sharing ? 'Paylaşımı kapat' : 'İzleme daveti oluştur…', icon: 'remote', disabled: !on, action: () => shareTab(t) },
-        { label: 'Paylaşılan oturumu izle…', icon: 'remote', action: watchSession },
-        { label: 'Oturum kayıtları…', icon: 'list', action: recordingLibrary },
+        { label: t?.recording ? tx('Kaydı durdur') : tx('Oturumu kaydet…'), icon: 'monitor', disabled: !on, action: () => recordTab(t) },
+        { label: t?.sharing ? tx('Paylaşımı kapat') : tx('İzleme daveti oluştur…'), icon: 'remote', disabled: !on, action: () => shareTab(t) },
+        { label: tx('Paylaşılan oturumu izle…'), icon: 'remote', action: watchSession },
+        { label: tx('Oturum kayıtları…'), icon: 'list', action: recordingLibrary },
         '-',
-        { label: 'Görüntü tanısını kopyala', icon: 'copy', disabled: !on || !t?.displayInfo, action: () => t.copyDisplayInfo() },
-        { label: 'Bağlantı özellikleri…', icon: 'props', disabled: !t?.conn.id, action: () => this.editConnection(t.conn.id) },
+        { label: tx('Görüntü tanısını kopyala'), icon: 'copy', disabled: !on || !t?.displayInfo, action: () => t.copyDisplayInfo() },
+        { label: tx('Bağlantı özellikleri…'), icon: 'props', disabled: !t?.conn.id, action: () => this.editConnection(t.conn.id) },
       ],
       Sekme: this.tabMenu(t),
       Araçlar: [
-        { label: 'Kimlik bilgisi yöneticisi…', icon: 'key', action: () => credentialManager(this) },
-        { label: 'Renk Paleti…', icon: 'palette', action: () => paletteManager(this) },
-        ...(sc.length > 1 ? [{ label: 'Seçili bağlantıları toplu düzenle…', icon: 'layers', action: () => this.bulkEdit() }] : []),
+        { label: tx('Kimlik bilgisi yöneticisi…'), icon: 'key', action: () => credentialManager(this) },
+        { label: tx('Renk Paleti…'), icon: 'palette', action: () => paletteManager(this) },
+        ...(sc.length > 1 ? [{ label: tx('Seçili bağlantıları toplu düzenle…'), icon: 'layers', action: () => this.bulkEdit() }] : []),
         '-',
-        { label: 'Güvenlik ve kasa…', icon: 'shield', action: vaultSettingsDialog },
+        { label: tx('Güvenlik ve kasa…'), icon: 'shield', action: vaultSettingsDialog },
       ],
     };
     m['Yardım'] = [
-      { label: 'Güncelleme', icon: 'download', action: updateDialog },
-      { label: 'Klavye kısayolları', icon: 'keyboard', action: () => this.shortcutsDialog() },
-      { label: 'Remote Session Manager hakkında', icon: 'info', action: () => this.aboutDialog() },
+      { label: tx('Güncelleme'), icon: 'download', action: updateDialog },
+      { label: tx('Klavye kısayolları'), icon: 'keyboard', action: () => this.shortcutsDialog() },
+      { label: tx('Remote Session Manager hakkında'), icon: 'info', action: () => this.aboutDialog() },
     ];
     return m;
   }
@@ -494,34 +496,34 @@ class App {
     const send = (keys) => () => t.sendKeys(keys);
     return [
       { label: 'Ctrl+Alt+Del', action: () => t.sendCtrlAltDel() },
-      { label: 'Windows tuşu', action: send([K.WIN]) },
-      { label: 'Windows+R (Çalıştır)', action: send([K.WIN, 0x72]) },
-      { label: 'Windows+E (Gezgin)', action: send([K.WIN, 0x65]) },
-      { label: 'Windows+L (Kilitle)', action: send([K.WIN, 0x6c]) },
+      { label: tx('Windows tuşu'), action: send([K.WIN]) },
+      { label: tx('Windows+R (Çalıştır)'), action: send([K.WIN, 0x72]) },
+      { label: tx('Windows+E (Gezgin)'), action: send([K.WIN, 0x65]) },
+      { label: tx('Windows+L (Kilitle)'), action: send([K.WIN, 0x6c]) },
       { label: 'Alt+Tab', action: send([K.ALT, K.TAB]) },
       { label: 'Alt+F4', action: send([K.ALT, 0xffc1]) },
-      { label: 'Ctrl+Shift+Esc (Görev Yöneticisi)', action: send([K.CTRL, 0xffe1, K.ESC]) },
+      { label: tx('Ctrl+Shift+Esc (Görev Yöneticisi)'), action: send([K.CTRL, 0xffe1, K.ESC]) },
       { label: 'Print Screen', action: send([0xff61]) },
     ];
   }
 
   tabMenu(t) {
     return [
-      { label: 'Yeniden bağlan', icon: 'reconnect', disabled: !t, action: () => t.reconnect() },
-      { label: 'Bağlantıyı kes', icon: 'disconnect', disabled: t?.status !== 'connected', action: () => t.disconnect() },
-      { label: 'Sekmeyi çoğalt (yeni oturum)', icon: 'duplicate', disabled: !t, action: () => this.openTab(t.conn) },
-      { label: 'Yeniden adlandır…', icon: 'edit', disabled: !t, action: () => this.renameTab(t) },
-      { label: 'Sekme rengi', icon: 'palette', disabled: !t, submenu: () => COLORS.map(([c, n]) => ({ label: n, checked: (t.color || '') === c, action: () => { t.color = c; this.renderTabs(); } })) },
+      { label: tx('Yeniden bağlan'), icon: 'reconnect', disabled: !t, action: () => t.reconnect() },
+      { label: tx('Bağlantıyı kes'), icon: 'disconnect', disabled: t?.status !== 'connected', action: () => t.disconnect() },
+      { label: tx('Sekmeyi çoğalt (yeni oturum)'), icon: 'duplicate', disabled: !t, action: () => this.openTab(t.conn) },
+      { label: tx('Yeniden adlandır…'), icon: 'edit', disabled: !t, action: () => this.renameTab(t) },
+      { label: tx('Sekme rengi'), icon: 'palette', disabled: !t, submenu: () => COLORS.map(([c, n]) => ({ label: n, checked: (t.color || '') === c, action: () => { t.color = c; this.renderTabs(); } })) },
       '-',
-      { label: 'Ctrl+Alt+Del gönder', icon: 'keyboard', disabled: t?.status !== 'connected', action: () => t.sendCtrlAltDel() },
-      { label: 'Tam ekran', icon: 'fullscreen', disabled: !t, action: () => this.fullscreen() },
-      { label: 'Bağlantı özellikleri…', icon: 'props', disabled: !t?.conn.id, action: () => this.editConnection(t.conn.id) },
-      { label: 'Bağlantı yöneticisinde göster', icon: 'search', disabled: !t?.conn.id, action: () => this.revealInTree(t.conn.id) },
+      { label: tx('Ctrl+Alt+Del gönder'), icon: 'keyboard', disabled: t?.status !== 'connected', action: () => t.sendCtrlAltDel() },
+      { label: tx('Tam ekran'), icon: 'fullscreen', disabled: !t, action: () => this.fullscreen() },
+      { label: tx('Bağlantı özellikleri…'), icon: 'props', disabled: !t?.conn.id, action: () => this.editConnection(t.conn.id) },
+      { label: tx('Bağlantı yöneticisinde göster'), icon: 'search', disabled: !t?.conn.id, action: () => this.revealInTree(t.conn.id) },
       '-',
-      { label: 'Sekmeyi kapat', icon: 'close', disabled: !t, action: () => this.closeTab(t) },
-      { label: 'Diğer sekmeleri kapat', disabled: this.tabs.length < 2, action: () => this.closeOthers(t) },
-      { label: 'Sağdaki sekmeleri kapat', disabled: !t || this.tabs.indexOf(t) === this.tabs.length - 1, action: () => this.closeRight(t) },
-      { label: 'Tüm sekmeleri kapat', disabled: !this.tabs.length, action: () => this.closeAll() },
+      { label: tx('Sekmeyi kapat'), icon: 'close', disabled: !t, action: () => this.closeTab(t) },
+      { label: tx('Diğer sekmeleri kapat'), disabled: this.tabs.length < 2, action: () => this.closeOthers(t) },
+      { label: tx('Sağdaki sekmeleri kapat'), disabled: !t || this.tabs.indexOf(t) === this.tabs.length - 1, action: () => this.closeRight(t) },
+      { label: tx('Tüm sekmeleri kapat'), disabled: !this.tabs.length, action: () => this.closeAll() },
     ];
   }
 
@@ -529,7 +531,7 @@ class App {
     const nav = $('menus');
     nav.replaceChildren();
     for (const name of Object.keys(this.menuDefs())) {
-      const b = el('button', { class: 'menu-top' }, name);
+      const b = el('button', { class: 'menu-top' }, tx(name, name === 'Görünüm' ? 'View' : undefined));
       const open = () => showDropdown(b, this.menuDefs()[name]);
       b.addEventListener('mousedown', (e) => { e.preventDefault(); if (b.classList.contains('open')) closeMenu(); else open(); });
       b.addEventListener('keydown', (e) => { if (['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); open(); document.querySelector('.menu .menu-item:not(:disabled)')?.focus(); } });
@@ -547,28 +549,28 @@ class App {
     };
     const sep = () => el('span', { class: 'sep' });
     tb.replaceChildren(
-      b('plus', 'Yeni bağlantı (Alt+N)', () => this.newConnection(), null, 'Yeni'),
-      b('folder-plus', 'Yeni klasör', () => this.newFolder(this.selectedFolderId())),
-      b('folder-open', 'Bağlantıları aç ve yönet (Ctrl+O)', () => this.manageConnections()),
-      b('props', 'Özellikler (F2)', () => this.sideAction('properties')),
-      b('trash', 'Sil', () => this.sideAction('delete-selected')),
+      b('plus', tx('Yeni bağlantı (Alt+N)'), () => this.newConnection(), null, tx('Yeni')),
+      b('folder-plus', tx('Yeni klasör'), () => this.newFolder(this.selectedFolderId())),
+      b('folder-open', tx('Bağlantıları aç ve yönet (Ctrl+O)'), () => this.manageConnections()),
+      b('props', tx('Özellikler (F2)'), () => this.sideAction('properties')),
+      b('trash', tx('Sil'), () => this.sideAction('delete-selected')),
       sep(),
-      b('connect', 'Bağlan', () => this.sideAction('open-selected'), null, 'Bağlan'),
-      b('reconnect', 'Yeniden bağlan', () => this.active?.reconnect(), 'tbReconnect'),
-      b('disconnect', 'Bağlantıyı kes', () => this.active?.disconnect(), 'tbDisconnect'),
+      b('connect', tx('Bağlan'), () => this.sideAction('open-selected'), null, tx('Bağlan')),
+      b('reconnect', tx('Yeniden bağlan'), () => this.active?.reconnect(), 'tbReconnect'),
+      b('disconnect', tx('Bağlantıyı kes'), () => this.active?.disconnect(), 'tbDisconnect'),
       sep(),
-      b('keyboard', 'Ctrl+Alt+Del gönder (Ctrl+Alt+End)', () => this.active?.sendCtrlAltDel(), 'tbCad', 'Ctrl+Alt+Del'),
-      b('paste', 'Uzak panoya metin gönder', () => this.pasteText(this.active), 'tbPaste'),
-      b('copy', 'Uzak panodan metin al', () => this.active?.readClipboard(), 'tbCopy'),
-      b('fullscreen', 'Tam ekran (Ctrl+Alt+Enter)', () => this.fullscreen()),
+      b('keyboard', tx('Ctrl+Alt+Del gönder (Ctrl+Alt+End)'), () => this.active?.sendCtrlAltDel(), 'tbCad', 'Ctrl+Alt+Del'),
+      b('paste', tx('Uzak panoya metin gönder'), () => this.pasteText(this.active), 'tbPaste'),
+      b('copy', tx('Uzak panodan metin al'), () => this.active?.readClipboard(), 'tbCopy'),
+      b('fullscreen', tx('Tam ekran (Ctrl+Alt+Enter)'), () => this.fullscreen()),
       sep(),
-      b('key', 'Kimlik bilgisi yöneticisi', () => credentialManager(this), null, 'Kimlik Bilgileri'),
-      b('palette', 'Simge ve renk', () => this.styleSelected()),
-      b('folder-open', 'Klasöre taşı', () => this.moveSelected()),
+      b('key', tx('Kimlik bilgisi yöneticisi'), () => credentialManager(this), null, tx('Kimlik Bilgileri')),
+      b('palette', tx('Simge ve renk'), () => this.styleSelected()),
+      b('folder-open', tx('Klasöre taşı'), () => this.moveSelected()),
       sep(),
-      b('lock', 'Kasayı kilitle (Ctrl+Alt+L)', () => this.lock()),
-      b('settings', 'Ayarlar', () => settingsDialog(this)),
-      b('sidebar', 'Bağlantı yöneticisi (F9)', () => this.toggleSidebar()),
+      b('lock', tx('Kasayı kilitle (Ctrl+Alt+L)'), () => this.lock()),
+      b('settings', tx('Ayarlar'), () => settingsDialog(this)),
+      b('sidebar', tx('Bağlantı yöneticisi (F9)'), () => this.toggleSidebar()),
     );
   }
 
@@ -576,13 +578,14 @@ class App {
   bindChrome() {
     $('profileBtn').addEventListener('click', (e) => {
       showDropdown(e.currentTarget, [
-        { label: 'Profil', icon: 'user', action: () => profileDialog(this) },
+        { label: tx('Profil'), icon: 'user', action: () => profileDialog(this) },
+        { label: tx('Dil'), icon: 'globe', action: () => profileDialog(this, 'language') },
         '-',
-        { label: 'Açık tema', checked: state.prefs.theme === 'light', action: () => this.setChromePrefs({ theme: 'light' }) },
-        { label: 'Koyu tema', checked: state.prefs.theme !== 'light', action: () => this.setChromePrefs({ theme: 'dark' }) },
+        { label: tx('Açık tema'), checked: state.prefs.theme === 'light', action: () => this.setChromePrefs({ theme: 'light' }) },
+        { label: tx('Koyu tema'), checked: state.prefs.theme !== 'light', action: () => this.setChromePrefs({ theme: 'dark' }) },
         '-',
-        { label: 'Kasayı kilitle', icon: 'lock', shortcut: 'Ctrl+Alt+L', action: () => this.lock() },
-        { label: 'Uygulamadan çık', icon: 'logout', action: () => unwrap(window.desktop.exit()) },
+        { label: tx('Kasayı kilitle'), icon: 'lock', shortcut: 'Ctrl+Alt+L', action: () => this.lock() },
+        { label: tx('Uygulamadan çık'), icon: 'logout', action: () => unwrap(window.desktop.exit()) },
       ]);
     });
     $('vaultPill').addEventListener('click', vaultSettingsDialog);
@@ -592,20 +595,20 @@ class App {
     $('addrHistory').addEventListener('click', (e) => {
       const recent = state.tree.connections.filter((c) => c.last_connected_at).sort((a, b) => b.last_connected_at.localeCompare(a.last_connected_at)).slice(0, 12);
       showDropdown(e.currentTarget, [
-        { title: 'Son bağlantılar' },
-        ...(recent.length ? recent.map((c) => ({ label: `${c.name}  (${c.host})`, icon: c.icon || 'monitor', action: () => this.connect(c.id) })) : [{ label: 'Henüz yok', disabled: true }]),
-        ...(this.addrHistory.length ? ['-', { title: 'Hızlı bağlantılar' }, ...this.addrHistory.map((h) => ({ label: h, icon: 'connect', action: () => this.connectAddress(h) }))] : []),
+        { title: tx('Son bağlantılar') },
+        ...(recent.length ? recent.map((c) => ({ label: `${c.name}  (${c.host})`, icon: c.icon || 'monitor', action: () => this.connect(c.id) })) : [{ label: tx('Henüz yok'), disabled: true }]),
+        ...(this.addrHistory.length ? ['-', { title: tx('Hızlı bağlantılar') }, ...this.addrHistory.map((h) => ({ label: h, icon: 'connect', action: () => this.connectAddress(h) }))] : []),
       ]);
     });
     $('tabAdd').addEventListener('click', () => this.focusAddress());
     $('tabList').addEventListener('click', (e) => {
-      showDropdown(e.currentTarget, this.tabs.length ? this.tabs.map((t, i) => ({ label: `${i + 1}. ${t.title}`, checked: t === this.active, action: () => this.activate(t) })) : [{ label: 'Açık sekme yok', disabled: true }]);
+      showDropdown(e.currentTarget, this.tabs.length ? this.tabs.map((t, i) => ({ label: `${i + 1}. ${t.title}`, checked: t === this.active, action: () => this.activate(t) })) : [{ label: tx('Açık sekme yok'), disabled: true }]);
     });
     $('tabs').addEventListener('wheel', (e) => { const s = $('tabs'); if (s.scrollWidth > s.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
     $('tabbar').addEventListener('contextmenu', (e) => { if (!e.target.closest('.tab')) { e.preventDefault(); showMenu(e.clientX, e.clientY, [
-      { label: 'Hızlı bağlan', icon: 'connect', action: () => this.focusAddress() },
-      { label: 'Yeni bağlantı…', icon: 'plus', action: () => this.newConnection() },
-      '-', { label: 'Tüm sekmeleri kapat', disabled: !this.tabs.length, action: () => this.closeAll() }]); } });
+      { label: tx('Hızlı bağlan'), icon: 'connect', action: () => this.focusAddress() },
+      { label: tx('Yeni bağlantı…'), icon: 'plus', action: () => this.newConnection() },
+      '-', { label: tx('Tüm sekmeleri kapat'), disabled: !this.tabs.length, action: () => this.closeAll() }]); } });
     document.querySelectorAll('.side-tab').forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll('.side-tab').forEach((x) => x.classList.toggle('active', x === b));
       document.querySelectorAll('.side-pane').forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.pane; });
@@ -615,11 +618,11 @@ class App {
     this.bindDocking();
     $('sidePin').addEventListener('click', () => this.setChromePrefs({ sidebar_autohide: !state.prefs.sidebar_autohide, show_sidebar: true }));
     $('sideOptions').addEventListener('click', (e) => showDropdown(e.currentTarget, [
-      { label: 'Sola taşı', icon: 'chev-l', checked: state.prefs.sidebar_side === 'left', action: () => this.setChromePrefs({ sidebar_side: 'left', show_sidebar: true }) },
-      { label: 'Sağa taşı', icon: 'chev-r', checked: state.prefs.sidebar_side !== 'left', action: () => this.setChromePrefs({ sidebar_side: 'right', show_sidebar: true }) },
-      { label: 'Otomatik gizle / üzerine gelince aç', checked: !!state.prefs.sidebar_autohide, action: () => this.setChromePrefs({ sidebar_autohide: !state.prefs.sidebar_autohide, show_sidebar: true }) },
-      { label: 'Öğe ayrıntıları', checked: state.prefs.show_details !== false, action: () => this.setChromePrefs({ show_details: state.prefs.show_details === false }) },
-      { label: 'Paneli gizle', icon: 'close', action: () => this.toggleSidebar(false) },
+      { label: tx('Sola taşı'), icon: 'chev-l', checked: state.prefs.sidebar_side === 'left', action: () => this.setChromePrefs({ sidebar_side: 'left', show_sidebar: true }) },
+      { label: tx('Sağa taşı'), icon: 'chev-r', checked: state.prefs.sidebar_side !== 'left', action: () => this.setChromePrefs({ sidebar_side: 'right', show_sidebar: true }) },
+      { label: tx('Otomatik gizle / üzerine gelince aç'), checked: !!state.prefs.sidebar_autohide, action: () => this.setChromePrefs({ sidebar_autohide: !state.prefs.sidebar_autohide, show_sidebar: true }) },
+      { label: tx('Öğe ayrıntıları'), checked: state.prefs.show_details !== false, action: () => this.setChromePrefs({ show_details: state.prefs.show_details === false }) },
+      { label: tx('Paneli gizle'), icon: 'close', action: () => this.toggleSidebar(false) },
     ]));
     $('sideClose').addEventListener('click', () => this.toggleSidebar(false));
     $('treeSearch').addEventListener('input', () => this.renderTree());
@@ -719,7 +722,7 @@ class App {
     $('sideReveal').hidden = !autohide && p.show_sidebar !== false;
     $('splitter').hidden = p.show_sidebar === false || autohide;
     $('sidePin').classList.toggle('on', !autohide);
-    $('sidePin').title = autohide ? 'Paneli sabitle' : 'Paneli otomatik gizle';
+    $('sidePin').title = autohide ? tx('Paneli sabitle') : tx('Paneli otomatik gizle');
     $('details').hidden = p.show_details === false;
   }
 
@@ -744,7 +747,7 @@ class App {
   }
 
   renderClock() {
-    $('stClock').textContent = new Intl.DateTimeFormat('tr-TR', { timeZone: state.prefs.timezone||'Europe/Istanbul', hour12:state.prefs.clock_format==='12', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+    $('stClock').textContent = new Intl.DateTimeFormat(document.documentElement.lang === 'tr' ? 'tr-TR' : 'en-US', { timeZone: state.prefs.timezone||'Europe/Istanbul', hour12:state.prefs.clock_format==='12', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
   }
 
   refitAll() { requestAnimationFrame(() => this.tabs.forEach((t) => t.fit())); }
@@ -812,19 +815,19 @@ class App {
   renderTree() {
     const tree = $('tree');
     const scroll = tree.scrollTop;
-    const q = $('treeSearch').value.trim().toLocaleLowerCase('tr');
+    const q = $('treeSearch').value.trim().toLocaleLowerCase(language);
     const open = new Set(this.tabs.filter((t) => t.status !== 'disconnected').map((t) => t.conn.id));
     const rows = [];
     if (q) {
-      state.tree.connections.filter((c) => `${c.name} ${c.host} ${c.username || ''} ${c.options?.description || ''} ${this.folderPath(c.folder_id)}`.toLocaleLowerCase('tr').includes(q))
+      state.tree.connections.filter((c) => `${c.name} ${c.host} ${c.username || ''} ${c.options?.description || ''} ${this.folderPath(c.folder_id)}`.toLocaleLowerCase(language).includes(q))
         .sort(sortFn).forEach((c) => rows.push({ type: 'connection', item: c, depth: 0, path: this.folderPath(c.folder_id) }));
     } else {
       const favs = state.tree.connections.filter((c) => c.favorite).sort(sortFn);
       if (favs.length) {
-        rows.push({ type: 'virtual', id: '__fav', name: 'Sık Kullanılanlar', depth: 0, count: favs.length });
+        rows.push({ type: 'virtual', id: '__fav', name: tx('Sık Kullanılanlar'), depth: 0, count: favs.length });
         if (this.expanded.has('__fav')) favs.forEach((c) => rows.push({ type: 'connection', item: c, depth: 1, fav: true }));
       }
-      rows.push({ type: 'virtual', id: '__root', name: 'Tüm Bağlantılar', depth: 0, count: state.tree.connections.length });
+      rows.push({ type: 'virtual', id: '__root', name: tx('Tüm Bağlantılar'), depth: 0, count: state.tree.connections.length });
       const walk = (pid, depth, guides) => {
         const items = [...state.tree.folders.filter((f) => (f.parent_id || null) === pid).sort(sortFn).map((item) => ({ type: 'folder', item })),
           ...state.tree.connections.filter((c) => (c.folder_id || null) === pid).sort(sortFn).map((item) => ({ type: 'connection', item }))];
@@ -840,9 +843,9 @@ class App {
     tree.replaceChildren(...rows.map((r) => this.treeRow(r, open)));
     tree.scrollTop = scroll;
     if (!state.tree.connections.length && !state.tree.folders.length) {
-      tree.append(el('div', { class: 'tree-empty' }, 'Henüz bağlantı yok.', el('br'),
-        el('button', { class: 'btn sm primary', style: { marginTop: '10px' }, onclick: () => this.newConnection() }, icon('plus'), 'Yeni bağlantı'), ' ',
-        el('button', { class: 'btn sm', style: { marginTop: '10px' }, onclick: () => this.newFolder(null) }, icon('folder-plus'), 'Yeni klasör')));
+      tree.append(el('div', { class: 'tree-empty' }, tx('Henüz bağlantı yok.'), el('br'),
+        el('button', { class: 'btn sm primary', style: { marginTop: '10px' }, onclick: () => this.newConnection() }, icon('plus'), tx('Yeni bağlantı')), ' ',
+        el('button', { class: 'btn sm', style: { marginTop: '10px' }, onclick: () => this.newFolder(null) }, icon('folder-plus'), tx('Yeni klasör'))));
     }
     this.renderDetails();
     this.renderFoot();
@@ -851,7 +854,7 @@ class App {
 
   renderFoot() {
     const n = this.selectedConnections().length;
-    $('treeFoot').textContent = `${state.tree.connections.length} bağlantı · ${state.tree.folders.length} klasör${this.sel.size ? ` · ${this.sel.size} seçili (${n} bağlantı)` : ''}`;
+    $('treeFoot').textContent = `${state.tree.connections.length}${tx(" bağlantı · ")}${state.tree.folders.length}${tx(" klasör")}${this.sel.size ? ` · ${this.sel.size}${tx(" seçili (")}${n}${tx(" bağlantı)")}` : ''}`;
   }
 
   treeRow(r, open) {
@@ -900,8 +903,8 @@ class App {
       row = el('div', { class: `tree-row session ${selected ? 'selected' : ''}`, style: { paddingLeft: `${pad}px` }, draggable: 'true',
         title: `${c.name}\n${user}${c.host}:${c.port}${c.options?.description ? '\n' + c.options.description : ''}${r.path ? '\n📁 ' + r.path : ''}` },
       el('span', { class: 'twisty' }), kind, el('span', { class: 'name' }, c.name),
-      c.favorite && !r.fav ? el('span', { class: 'fav', title: 'Sık kullanılan' }, icon('star', 'sm')) : null,
-      open.has(c.id) ? el('span', { class: 'live', title: 'Açık oturum' }) : null,
+      c.favorite && !r.fav ? el('span', { class: 'fav', title: tx('Sık kullanılan') }, icon('star', 'sm')) : null,
+      open.has(c.id) ? el('span', { class: 'live', title: tx('Açık oturum') }) : null,
       el('span', { class: 'host' }, r.path ? `${r.path} · ${c.host}` : c.host));
       row.addEventListener('dblclick', () => this.connect(c.id));
     }
@@ -937,20 +940,20 @@ class App {
     const key = keys.length === 1 ? keys[0] : '';
     const c = key.startsWith('c:') ? state.tree.connections.find((x) => x.id === key.slice(2)) : null;
     const f = key.startsWith('f:') ? state.tree.folders.find((x) => x.id === key.slice(2)) : null;
-    if (!c && !f) { panel.replaceChildren(el('div', { class: 'session-details-empty' }, keys.length > 1 ? `${keys.length} öğe seçildi · ${this.selectedConnections().length} bağlantı` : 'Ayrıntıları görmek için bir bağlantı seçin.')); return; }
+    if (!c && !f) { panel.replaceChildren(el('div', { class: 'session-details-empty' }, keys.length > 1 ? `${keys.length}${tx(" öğe seçildi · ")}${this.selectedConnections().length}${tx(" bağlantı")}` : tx('Ayrıntıları görmek için bir bağlantı seçin.'))); return; }
     const cred = c?.credential_id ? state.credentials.find((x) => x.id === c.credential_id) : null;
-    const certStatus = c?.options?.cert_policy === 'accept' ? 'uyarısız bağlanır'
-      : c?.cert_fingerprint ? '✓ onaylı' : c?.options?.cert_policy === 'reject' ? 'onaysız bağlantı reddedilir' : 'ilk bağlantıda sorulur';
+    const certStatus = c?.options?.cert_policy === 'accept' ? tx('uyarısız bağlanır')
+      : c?.cert_fingerprint ? tx('✓ onaylı') : c?.options?.cert_policy === 'reject' ? tx('onaysız bağlantı reddedilir') : tx('ilk bağlantıda sorulur');
     let fields = c ? [
-      ['Ad', c.name], ['Sunucu', `${c.host}:${c.port}`], ['Kullanıcı', c.username ? `${c.domain ? c.domain + '\\' : ''}${c.username}` : cred ? `🔑 ${cred.name}` : '—'],
-      ['Klasör', this.folderPath(c.folder_id) || 'Tüm Bağlantılar'], ['Güvenlik', (c.options?.security || 'any').toUpperCase()],
-      ['Sertifika', certStatus],
-      ['Son bağlantı', c.last_connected_at ? fmtDate(c.last_connected_at) : '—'], ['Açıklama', c.options?.description || '—'],
-    ] : [['Ad', f.name], ['Konum', this.folderPath(f.parent_id) || 'Tüm Bağlantılar'], ['Alt klasör', this.descendants([f.id]).size - 1], ['Bağlantı', this.selectedConnections().length]];
-    if(c?.protocol==='ssh')fields=[['Ad',c.name],['Protokol','SSH2'],['Sunucu',`${c.host}:${c.port}`],['Kullanıcı',cred?`🔑 ${cred.name}`:c.username||'—'],['Kimlik doğrulama',c.auth_method||'password'],['Sunucu anahtarı','SHA-256 · known_hosts'],['Klasör',this.folderPath(c.folder_id)||'Tüm Bağlantılar'],['Son bağlantı',c.last_connected_at?fmtDate(c.last_connected_at):'—'],['Açıklama',c.description||'—']];
-    if(c?.protocol==='serial')fields=[['Ad',c.name],['Protokol',connectionProtocol(c)],['Aygıt',c.host],['Baud',c.options.baud_rate],['Veri / dur biti',`${c.options.data_bits} / ${c.options.stop_bits}`],['Eşlik',c.options.parity],['Akış denetimi',c.options.rtscts?'RTS/CTS':c.options.xon||c.options.xoff?'XON/XOFF':'Kapalı'],['Kodlama',c.options.encoding],['Klasör',this.folderPath(c.folder_id)||'Tüm Bağlantılar']];
+      [tx('Ad'), c.name], [tx('Sunucu'), `${c.host}:${c.port}`], [tx('Kullanıcı'), c.username ? `${c.domain ? c.domain + '\\' : ''}${c.username}` : cred ? `🔑 ${cred.name}` : '—'],
+      [tx('Klasör'), this.folderPath(c.folder_id) || tx('Tüm Bağlantılar')], [tx('Güvenlik'), (c.options?.security || 'any').toUpperCase()],
+      [tx('Sertifika'), certStatus],
+      [tx('Son bağlantı'), c.last_connected_at ? fmtDate(c.last_connected_at) : '—'], [tx('Açıklama'), c.options?.description || '—'],
+    ] : [[tx('Ad'), f.name], [tx('Konum'), this.folderPath(f.parent_id) || tx('Tüm Bağlantılar')], [tx('Alt klasör'), this.descendants([f.id]).size - 1], [tx('Bağlantı'), this.selectedConnections().length]];
+    if(c?.protocol==='ssh')fields=[[tx('Ad'),c.name],[tx('Protokol'),'SSH2'],[tx('Sunucu'),`${c.host}:${c.port}`],[tx('Kullanıcı'),cred?`🔑 ${cred.name}`:c.username||'—'],[tx('Kimlik doğrulama'),c.auth_method||'password'],[tx('Sunucu anahtarı'),'SHA-256 · known_hosts'],[tx('Klasör'),this.folderPath(c.folder_id)||tx('Tüm Bağlantılar')],[tx('Son bağlantı'),c.last_connected_at?fmtDate(c.last_connected_at):'—'],[tx('Açıklama'),c.description||'—']];
+    if(c?.protocol==='serial')fields=[[tx('Ad'),c.name],[tx('Protokol'),connectionProtocol(c)],[tx('Aygıt'),c.host],['Baud',c.options.baud_rate],[tx('Veri / dur biti'),`${c.options.data_bits} / ${c.options.stop_bits}`],[tx('Eşlik'),c.options.parity],[tx('Akış denetimi'),c.options.rtscts?'RTS/CTS':c.options.xon||c.options.xoff?'XON/XOFF':tx('Kapalı')],[tx('Kodlama'),c.options.encoding],[tx('Klasör'),this.folderPath(c.folder_id)||tx('Tüm Bağlantılar')]];
     const grid = el('dl', { class: 'session-property-grid' }, ...fields.flatMap(([l, v]) => [el('dt', {}, l), el('dd', { title: String(v ?? '') }, String(v ?? '—'))]));
-    grid.querySelector('dd').append(el('button', { class: 'details-edit', title: 'Özellikler', onclick: () => (c ? this.editConnection(c.id) : this.folderProps(f)) }, '…'));
+    grid.querySelector('dd').append(el('button', { class: 'details-edit', title: tx('Özellikler'), onclick: () => (c ? this.editConnection(c.id) : this.folderProps(f)) }, '…'));
     panel.replaceChildren(grid);
   }
 
@@ -1008,13 +1011,13 @@ class App {
     const scope = this.selectionScope();
     const folders = scope.folder_ids.filter((id) => id !== folderId);
     try {
-      if (folders.some((id) => folderId && this.descendants([id]).has(folderId))) { toast('Klasör kendi alt klasörüne taşınamaz.', 'warn'); return; }
+      if (folders.some((id) => folderId && this.descendants([id]).has(folderId))) { toast(tx('Klasör kendi alt klasörüne taşınamaz.'), 'warn'); return; }
       if (scope.ids.length) await post('/api/connections/bulk', { ids: scope.ids, action: 'move', folder_id: folderId });
       if (folders.length) await post('/api/folders/bulk', { ids: folders, action: 'move', parent_id: folderId });
       if (folderId) this.expanded.add(folderId);
       await this.reloadTree();
       this.persistTree();
-      toast(`${scope.ids.length + folders.length} öğe taşındı.`, 'ok');
+      toast(`${scope.ids.length + folders.length}${tx(" öğe taşındı.")}`, 'ok');
     } catch (e) { toast(e.message, 'err'); }
   }
 
@@ -1023,28 +1026,28 @@ class App {
     const sel = this.selectedConnections();
     const multi = sel.length > 1;
     showMenu(e.clientX, e.clientY, [
-      { label: 'Bağlan', icon: 'connect', shortcut: 'Enter', action: () => this.connect(c.id) },
-      { label: `Seçilenlere bağlan (${sel.length})`, icon: 'tabs', disabled: !multi, action: () => this.sideAction('open-selected') },
+      { label: tx('Bağlan'), icon: 'connect', shortcut: 'Enter', action: () => this.connect(c.id) },
+      { label: `${tx("Seçilenlere bağlan (")}${sel.length})`, icon: 'tabs', disabled: !multi, action: () => this.sideAction('open-selected') },
       '-',
-      { label: 'Özellikler…', icon: 'props', shortcut: 'F2', action: () => (multi ? this.bulkEdit() : this.editConnection(c.id)) },
-      ...(multi ? [{ label: `Toplu düzenle (${sel.length})…`, icon: 'layers', action: () => this.bulkEdit() }] : []),
-      { label: 'Yeniden adlandır…', icon: 'edit', disabled: multi, action: () => this.renameConnection(c) },
-      { label: 'Çoğalt', icon: 'duplicate', disabled: multi, action: () => this.duplicate(c) },
+      { label: tx('Özellikler…'), icon: 'props', shortcut: 'F2', action: () => (multi ? this.bulkEdit() : this.editConnection(c.id)) },
+      ...(multi ? [{ label: `${tx("Toplu düzenle (")}${sel.length})…`, icon: 'layers', action: () => this.bulkEdit() }] : []),
+      { label: tx('Yeniden adlandır…'), icon: 'edit', disabled: multi, action: () => this.renameConnection(c) },
+      { label: tx('Çoğalt'), icon: 'duplicate', disabled: multi, action: () => this.duplicate(c) },
       '-',
-      { label: multi ? `Klasöre taşı (${sel.length})…` : 'Klasöre taşı…', icon: 'folder-open', action: () => this.moveSelected() },
-      { label: multi ? `Simge ve renk (${sel.length})…` : 'Simge ve renk…', icon: 'palette', action: () => styleConnections(this, sel) },
-      { label: 'Renk', icon: 'tag', submenu: () => COLORS.map(([col, n]) => ({ label: n, checked: !multi && (c.color || '') === col, action: () => this.bulkConn(sel, { color: col }) })) },
-      { label: c.favorite ? 'Sık kullanılanlardan çıkar' : 'Sık kullanılanlara ekle', icon: 'star', action: () => this.bulkConn(sel, { favorite: !c.favorite }) },
-      { label: 'Kimlik bilgisi ata', icon: 'key', submenu: () => [
-        { label: 'Kimlik bilgisi kullanma', checked: !c.credential_id, action: () => this.bulkConn(sel, { set_credential: true, credential_id: null }) },
+      { label: multi ? `${tx("Klasöre taşı (")}${sel.length})…` : tx('Klasöre taşı…'), icon: 'folder-open', action: () => this.moveSelected() },
+      { label: multi ? `${tx("Simge ve renk (")}${sel.length})…` : tx('Simge ve renk…'), icon: 'palette', action: () => styleConnections(this, sel) },
+      { label: tx('Renk'), icon: 'tag', submenu: () => COLORS.map(([col, n]) => ({ label: n, checked: !multi && (c.color || '') === col, action: () => this.bulkConn(sel, { color: col }) })) },
+      { label: c.favorite ? tx('Sık kullanılanlardan çıkar') : tx('Sık kullanılanlara ekle'), icon: 'star', action: () => this.bulkConn(sel, { favorite: !c.favorite }) },
+      { label: tx('Kimlik bilgisi ata'), icon: 'key', submenu: () => [
+        { label: tx('Kimlik bilgisi kullanma'), checked: !c.credential_id, action: () => this.bulkConn(sel, { set_credential: true, credential_id: null }) },
         ...(state.credentials.length ? ['-'] : []),
         ...credentialsFor(c.protocol || 'rdp').filter((cr) => !cr.protocol || sel.every((item) => (item.protocol || 'rdp') === cr.protocol)).map((cr) => ({ label: cr.name, checked: c.credential_id === cr.id, action: () => this.bulkConn(sel, { set_credential: true, credential_id: cr.id }) })),
-        '-', { label: 'Yeni kimlik bilgisi…', icon: 'plus', action: async () => { const cr = await credentialForm(this, null, c.protocol === 'ssh' ? 'ssh' : 'rdp'); if (cr) this.bulkConn(sel, { set_credential: true, credential_id: cr.id }); } }] },
+        '-', { label: tx('Yeni kimlik bilgisi…'), icon: 'plus', action: async () => { const cr = await credentialForm(this, null, c.protocol === 'ssh' ? 'ssh' : 'rdp'); if (cr) this.bulkConn(sel, { set_credential: true, credential_id: cr.id }); } }] },
       '-',
-      { label: 'Sunucu adresini kopyala', icon: 'copy', disabled: multi, action: () => navigator.clipboard.writeText(`${c.host}:${c.port}`).then(() => toast('Kopyalandı.', 'ok', 1500)) },
-      { label: 'Sertifika onayını sıfırla', icon: 'certificate', disabled: multi || !c.cert_fingerprint, action: () => this.resetCert(c) },
+      { label: tx('Sunucu adresini kopyala'), icon: 'copy', disabled: multi, action: () => navigator.clipboard.writeText(`${c.host}:${c.port}`).then(() => toast(tx('Kopyalandı.'), 'ok', 1500)) },
+      { label: tx('Sertifika onayını sıfırla'), icon: 'certificate', disabled: multi || !c.cert_fingerprint, action: () => this.resetCert(c) },
       '-',
-      { label: multi ? `Sil (${sel.length})` : 'Sil', icon: 'trash', danger: true, shortcut: 'Del', action: () => this.sideAction('delete-selected') },
+      { label: multi ? `${tx("Sil (")}${sel.length})` : tx('Sil'), icon: 'trash', danger: true, shortcut: 'Del', action: () => this.sideAction('delete-selected') },
     ]);
   }
 
@@ -1053,37 +1056,37 @@ class App {
     const multi = folders.length > 1 || this.sel.size > 1;
     const inside = this.selectedConnections();
     showMenu(e.clientX, e.clientY, [
-      { label: 'Bu klasörde yeni bağlantı…', icon: 'plus', action: () => this.newConnection(f.id) },
-      { label: 'Yeni alt klasör…', icon: 'folder-plus', action: () => this.newFolder(f.id) },
+      { label: tx('Bu klasörde yeni bağlantı…'), icon: 'plus', action: () => this.newConnection(f.id) },
+      { label: tx('Yeni alt klasör…'), icon: 'folder-plus', action: () => this.newFolder(f.id) },
       '-',
-      { label: `Tümüne bağlan (${inside.length})`, icon: 'tabs', disabled: !inside.length, action: () => this.sideAction('open-selected') },
-      { label: 'Tümünü genişlet', icon: 'chev-d', action: () => this.setBranch(f.id, true) },
-      { label: 'Tümünü daralt', icon: 'chev-r', action: () => this.setBranch(f.id, false) },
+      { label: `${tx("Tümüne bağlan (")}${inside.length})`, icon: 'tabs', disabled: !inside.length, action: () => this.sideAction('open-selected') },
+      { label: tx('Tümünü genişlet'), icon: 'chev-d', action: () => this.setBranch(f.id, true) },
+      { label: tx('Tümünü daralt'), icon: 'chev-r', action: () => this.setBranch(f.id, false) },
       '-',
-      { label: multi ? `Klasör özellikleri (${folders.length} klasör)…` : 'Klasör özellikleri…', icon: 'props', action: () => (multi ? this.styleSelected() : this.folderProps(f)) },
-      ...(inside.length > 1 ? [{ label: `İçindeki bağlantıları toplu düzenle (${inside.length}, alt klasörler dahil)…`,
+      { label: multi ? `${tx("Klasör özellikleri (")}${folders.length}${tx(" klasör)…")}` : tx('Klasör özellikleri…'), icon: 'props', action: () => (multi ? this.styleSelected() : this.folderProps(f)) },
+      ...(inside.length > 1 ? [{ label: `${tx("İçindeki bağlantıları toplu düzenle (")}${inside.length}${tx(", alt klasörler dahil)…")}`,
         icon: 'layers', action: () => this.bulkEdit() }] : []),
-      { label: multi ? `Simge ve renk (${folders.length} klasör)…` : 'Simge ve renk…', icon: 'palette', action: () => styleFolders(this, folders.length ? folders : [f]) },
-      { label: 'Renk', icon: 'tag', submenu: () => COLORS.map(([col, n]) => ({ label: n, checked: !multi && (f.color || '') === col, action: () => this.bulkFolderStyle(folders, { color: col }) })) },
-      { label: 'Yeniden adlandır…', icon: 'edit', disabled: multi, action: () => this.renameFolder(f) },
-      { label: multi ? `Taşı (${this.sel.size} öğe)…` : 'Başka klasöre taşı…', icon: 'folder-open', action: () => this.moveSelected() },
+      { label: multi ? `${tx("Simge ve renk (")}${folders.length}${tx(" klasör)…")}` : tx('Simge ve renk…'), icon: 'palette', action: () => styleFolders(this, folders.length ? folders : [f]) },
+      { label: tx('Renk'), icon: 'tag', submenu: () => COLORS.map(([col, n]) => ({ label: n, checked: !multi && (f.color || '') === col, action: () => this.bulkFolderStyle(folders, { color: col }) })) },
+      { label: tx('Yeniden adlandır…'), icon: 'edit', disabled: multi, action: () => this.renameFolder(f) },
+      { label: multi ? `${tx("Taşı (")}${this.sel.size}${tx(" öğe)…")}` : tx('Başka klasöre taşı…'), icon: 'folder-open', action: () => this.moveSelected() },
       '-',
-      { label: multi ? `Seçilenleri sil (${this.sel.size})` : 'Klasörü sil', icon: 'trash', danger: true, action: () => this.sideAction('delete-selected') },
+      { label: multi ? `${tx("Seçilenleri sil (")}${this.sel.size})` : tx('Klasörü sil'), icon: 'trash', danger: true, action: () => this.sideAction('delete-selected') },
     ]);
   }
 
   backgroundMenu(e) {
     showMenu(e.clientX, e.clientY, [
-      { label: 'Yeni bağlantı…', icon: 'plus', action: () => this.newConnection() },
-      { label: 'Yeni klasör…', icon: 'folder-plus', action: () => this.newFolder(null) },
-      { label: 'Yeni kimlik bilgisi…', icon: 'key', action: () => credentialForm(this) },
+      { label: tx('Yeni bağlantı…'), icon: 'plus', action: () => this.newConnection() },
+      { label: tx('Yeni klasör…'), icon: 'folder-plus', action: () => this.newFolder(null) },
+      { label: tx('Yeni kimlik bilgisi…'), icon: 'key', action: () => credentialForm(this) },
       '-',
-      ...(state.tree.connections.length > 1 ? [{ label: `Tüm bağlantıları toplu düzenle (${state.tree.connections.length})…`,
+      ...(state.tree.connections.length > 1 ? [{ label: `${tx("Tüm bağlantıları toplu düzenle (")}${state.tree.connections.length})…`,
         icon: 'layers', action: () => this.bulkEdit(true) }] : []),
-      { label: 'Tümünü genişlet', icon: 'chev-d', action: () => this.setBranch(null, true) },
-      { label: 'Tümünü daralt', icon: 'chev-r', action: () => this.setBranch(null, false) },
+      { label: tx('Tümünü genişlet'), icon: 'chev-d', action: () => this.setBranch(null, true) },
+      { label: tx('Tümünü daralt'), icon: 'chev-r', action: () => this.setBranch(null, false) },
       '-',
-      { label: 'Dışa aktar (CSV)…', icon: 'export', action: () => openTransferManager(this, { format: 'csv' }) },
+      { label: tx('Dışa aktar (CSV)…'), icon: 'export', action: () => openTransferManager(this, { format: 'csv' }) },
     ]);
   }
 
@@ -1102,7 +1105,7 @@ class App {
       case 'expand-all': return this.setBranch(null, true);
       case 'collapse-all': return this.setBranch(null, false);
       case 'properties': {
-        if (!this.sel.size) { toast('Bir bağlantı veya klasör seçin.', 'warn'); return null; }
+        if (!this.sel.size) { toast(tx('Bir bağlantı veya klasör seçin.'), 'warn'); return null; }
         const folders = this.selectedFolders();
         if (this.sel.size === 1 && folders.length === 1) return this.folderProps(folders[0]);
         if (this.sel.size === 1) return this.editConnection([...this.sel][0].slice(2));
@@ -1110,10 +1113,10 @@ class App {
       }
       case 'delete-selected': {
         const scope = this.selectionScope();
-        if (!scope.ids.length && !scope.folder_ids.length) { toast('Silinecek öğe seçin.', 'warn'); return null; }
+        if (!scope.ids.length && !scope.folder_ids.length) { toast(tx('Silinecek öğe seçin.'), 'warn'); return null; }
         const inFolders = scope.folder_ids.length ? sel.length - scope.ids.length : 0;
-        const msg = `${scope.ids.length ? `${scope.ids.length} bağlantı` : ''}${scope.ids.length && scope.folder_ids.length ? ' ve ' : ''}${scope.folder_ids.length ? `${scope.folder_ids.length} klasör (alt klasörleri ve içindeki ${Math.max(0, inFolders)} bağlantıyla birlikte)` : ''} kalıcı olarak silinsin mi?`;
-        if (!(await confirmDialog(msg, { danger: true, okLabel: 'Sil', title: 'Silme onayı' }))) return null;
+        const msg = `${scope.ids.length ? `${scope.ids.length}${tx(" bağlantı")}` : ''}${scope.ids.length && scope.folder_ids.length ? tx(' ve ') : ''}${scope.folder_ids.length ? `${scope.folder_ids.length}${tx(" klasör (alt klasörleri ve içindeki ")}${Math.max(0, inFolders)}${tx(" bağlantıyla birlikte)")}` : ''}${tx(" kalıcı olarak silinsin mi?")}`;
+        if (!(await confirmDialog(msg, { danger: true, okLabel: tx('Sil'), title: tx('Silme onayı') }))) return null;
         if (scope.ids.length) await post('/api/connections/bulk', { ids: scope.ids, action: 'delete' });
         if (scope.folder_ids.length) await post('/api/folders/bulk', { ids: scope.folder_ids, action: 'delete' });
         this.sel.clear();
@@ -1122,8 +1125,8 @@ class App {
         return null;
       }
       case 'open-selected': {
-        if (!sel.length) { toast('Bağlanılacak bağlantıyı seçin.', 'warn'); return null; }
-        if (sel.length > 10 && !(await confirmDialog(`${sel.length} oturum açılacak. Devam edilsin mi?`))) return null;
+        if (!sel.length) { toast(tx('Bağlanılacak bağlantıyı seçin.'), 'warn'); return null; }
+        if (sel.length > 10 && !(await confirmDialog(`${sel.length}${tx(" oturum açılacak. Devam edilsin mi?")}`))) return null;
         for (const c of sel) await this.connect(c.id);
         return null;
       }
@@ -1142,11 +1145,11 @@ class App {
     const conns = all ? state.tree.connections : this.selectedConnections();
     if (conns.length < 2) return;
     const folders = this.selectedFolders();
-    const label = all ? 'Tüm Bağlantılar' : folders.length === 1 && this.sel.size === 1 ? folders[0].name : 'Seçili Bağlantılar';
+    const label = all ? tx('Tüm Bağlantılar') : folders.length === 1 && this.sel.size === 1 ? folders[0].name : tx('Seçili Bağlantılar');
     return this.editMany(conns,{label});
   }
 
-  async editMany(conns, { label = 'Seçili Bağlantılar' } = {}) {
+  async editMany(conns, { label = tx('Seçili Bağlantılar') } = {}) {
     if (!conns.length) return;
     if (conns.length === 1) return this.editConnection(conns[0].id);
     const ids = conns.map((c) => c.id);
@@ -1156,12 +1159,12 @@ class App {
     if (conns.every((c) => c.protocol === 'ssh')) {
       return sessionDialog(this, null, { bulkIds: ids, folderName: label });
     }
-    const nav = el('nav', { class: 'props-nav', 'aria-label': 'Toplu bağlantı ayarları' });
+    const nav = el('nav', { class: 'props-nav', 'aria-label': tx('Toplu bağlantı ayarları') });
     const panel = el('div', { class: 'props-panel' });
     const fields = [];
     const field = (grid, name, title, choices) => {
       const id = `mixed-bulk-${name}-${crypto.randomUUID()}`;
-      const apply = el('input', { type: 'checkbox', 'aria-label': `${title} alanını uygula` });
+      const apply = el('input', { type: 'checkbox', 'aria-label': `${title}${tx(" alanını uygula")}` });
       const input = el('select', { id }, ...choices.map(({ value, label }) => el('option', { value }, label)));
       input.addEventListener('change', () => { apply.checked = true; });
       fields.push({ name, apply, input });
@@ -1181,34 +1184,34 @@ class App {
       if (nav.children.length === 1) show();
     };
     const general = el('div', { class: 'form-grid' }, el('p', { class: 'hint full' },
-      `${ids.length} bağlantı seçili. Yalnızca işaretlediğiniz alanlar uygulanır.`));
-    field(general, 'folder_id', 'Klasöre taşı', folderOptions());
-    field(general, 'favorite', 'Sık kullanılan', [{ value: 'yes', label: 'Ekle' }, { value: 'no', label: 'Çıkar' }]);
-    addPage('Bağlantı', 'server', general);
+      `${ids.length}${tx(" bağlantı seçili. Yalnızca işaretlediğiniz alanlar uygulanır.")}`));
+    field(general, 'folder_id', tx('Klasöre taşı'), folderOptions());
+    field(general, 'favorite', tx('Sık kullanılan'), [{ value: 'yes', label: tx('Ekle') }, { value: 'no', label: tx('Çıkar') }]);
+    addPage(tx('Bağlantı'), 'server', general);
     if (conns.every((c) => c.protocol !== 'serial')) {
       const credentials = el('div', { class: 'form-grid' });
-      field(credentials, 'credential_id', 'Kimlik bilgisi', [{ value: '', label: 'Atamayı kaldır' },
+      field(credentials, 'credential_id', tx('Kimlik bilgisi'), [{ value: '', label: tx('Atamayı kaldır') },
         ...state.credentials.filter((c) => !c.protocol || conns.every((item) => (item.protocol || 'rdp') === c.protocol))
           .map((c) => ({ value: c.id, label: c.name }))]);
-      addPage('Kimlik Bilgisi', 'key', credentials);
+      addPage(tx('Kimlik Bilgisi'), 'key', credentials);
     }
     if (conns.some((c) => c.protocol === 'ssh' || c.protocol === 'serial')) {
       const appearance = el('div', { class: 'form-grid' });
-      field(appearance, 'color_scheme', 'Terminal renk paleti', [{ value: '', label: 'Genel terminal paleti' },
+      field(appearance, 'color_scheme', tx('Terminal renk paleti'), [{ value: '', label: tx('Genel terminal paleti') },
         ...(state.terminalPalettes ?? DEFAULT_SCHEMES).map(({ id, name }) => ({ value: id, label: name }))]);
-      addPage('Görünüm', 'palette', appearance);
+      addPage(tx('Görünüm'), 'palette', appearance);
     }
     for (const [protocol, glyph] of [['ssh', 'terminal'], ['rdp', 'monitor']]) {
       const group = conns.filter((c) => (c.protocol ?? 'rdp') === protocol);
       if (!group.length) continue;
       const title = protocol.toUpperCase();
       const open = el('button', { type: 'button', class: 'btn', onclick: () => this.editMany(group, { label: title }) },
-        icon(glyph), `${title} özelliklerini aç…`);
+        icon(glyph), `${title}${tx(" özelliklerini aç…")}`);
       addPage(`${title} (${group.length})`, glyph, open);
     }
-    const dialog = openDialog({ title: `${label} — Özellikler (${ids.length})`, icon: 'props', width: 1000,
+    const dialog = openDialog({ title: `${label}${tx(" — Özellikler (")}${ids.length})`, icon: 'props', width: 1000,
       body: el('div', { class: 'props session-properties' }, nav, panel),
-      buttons: [{ label: 'İptal' }, { label: 'Uygula', primary: true, onClick: async () => {
+      buttons: [{ label: tx('İptal') }, { label: tx('Uygula'), primary: true, onClick: async () => {
         const patch = {};
         for (const { name, apply, input } of fields) {
           if (!apply.checked) continue;
@@ -1216,9 +1219,9 @@ class App {
           else if (name === 'color_scheme') patch.options = { color_scheme: input.value };
           else patch[name] = input.value || null;
         }
-        if (!Object.keys(patch).length) { toast('Henüz bir alan işaretlenmedi.', 'info'); return false; }
+        if (!Object.keys(patch).length) { toast(tx('Henüz bir alan işaretlenmedi.'), 'info'); return false; }
         if (Object.hasOwn(patch, 'credential_id')) patch.set_credential = true;
-        if (!(await confirmDialog(`${ids.length} bağlantıya işaretlediğiniz ayarlar uygulansın mı?`, { okLabel: 'Uygula' }))) return false;
+        if (!(await confirmDialog(`${ids.length}${tx(" bağlantıya işaretlediğiniz ayarlar uygulansın mı?")}`, { okLabel: tx('Uygula') }))) return false;
         await this.bulkConn(conns, patch);
       } }] });
     dialog.body.style.padding = '0';
@@ -1227,7 +1230,7 @@ class App {
   async bulkConn(conns, patch) {
     const r = await post('/api/connections/bulk', { ids: conns.map((c) => c.id), action: 'update', ...patch });
     await this.reloadTree();
-    toast(`${r.count} bağlantı güncellendi.`, 'ok', 1800);
+    toast(`${r.count}${tx(" bağlantı güncellendi.")}`, 'ok', 1800);
   }
 
   async bulkFolderStyle(folders, patch) {
@@ -1240,11 +1243,11 @@ class App {
     const d = await post(`/api/connections/${c.id}/duplicate`);
     await this.reloadTree();
     this.selectOnly(`c:${d.id}`);
-    toast('Bağlantı çoğaltıldı.', 'ok');
+    toast(tx('Bağlantı çoğaltıldı.'), 'ok');
   }
 
   async renameConnection(c) {
-    const v = await formDialog({ title: 'Bağlantıyı yeniden adlandır', icon: 'edit', fields: [{ name: 'name', label: 'Ad', value: c.name }] });
+    const v = await formDialog({ title: tx('Bağlantıyı yeniden adlandır'), icon: 'edit', fields: [{ name: 'name', label: tx('Ad'), value: c.name }] });
     if (!v?.name?.trim()) return;
     await put(`/api/connections/${c.id}`, { ...this.connBody(c), name: v.name.trim() });
     await this.reloadTree();
@@ -1255,7 +1258,7 @@ class App {
   }
 
   async renameFolder(f) {
-    const v = await formDialog({ title: 'Klasörü yeniden adlandır', icon: 'edit', fields: [{ name: 'name', label: 'Ad', value: f.name }] });
+    const v = await formDialog({ title: tx('Klasörü yeniden adlandır'), icon: 'edit', fields: [{ name: 'name', label: tx('Ad'), value: f.name }] });
     if (!v?.name?.trim()) return;
     await put(`/api/folders/${f.id}`, { name: v.name.trim(), parent_id: f.parent_id, color: f.color, icon: f.icon, sort: f.sort });
     await this.reloadTree();
@@ -1273,23 +1276,23 @@ class App {
     const f = folder || { name: '', parent_id: parentId, icon: '', color: '' };
     let ic = f.icon || '';
     let color = f.color || '';
-    const name = el('input', { type: 'text', maxlength: 200, value: f.name, placeholder: 'ör. Sunucular' });
+    const name = el('input', { type: 'text', maxlength: 200, value: f.name, placeholder: tx('ör. Sunucular') });
     const exclude = folder ? this.descendants([folder.id]) : new Set();
     const parent = el('select', {}, ...folderOptions(exclude).map((o) => el('option', { value: o.value, selected: (f.parent_id || '') === o.value }, o.label)));
     const styleBtn = el('button', { type: 'button', class: 'btn style-btn' });
-    const paint = () => { const i = icon(ic || 'folder'); if (color) i.style.color = color; styleBtn.replaceChildren(i, el('span', {}, 'Simge ve renk…')); };
+    const paint = () => { const i = icon(ic || 'folder'); if (color) i.style.color = color; styleBtn.replaceChildren(i, el('span', {}, tx('Simge ve renk…'))); };
     paint();
     styleBtn.addEventListener('click', async () => {
-      const r = await styleDialog({ title: name.value || 'Klasör', kind: 'folder', icon: ic, color });
+      const r = await styleDialog({ title: name.value || tx('Klasör'), kind: 'folder', icon: ic, color });
       if (r) { ic = r.icon; color = r.color; paint(); }
     });
-    const body = el('div', { class: 'form-grid' }, el('label', {}, 'Ad'), name, el('label', {}, 'Üst klasör'), parent, el('label', {}, 'Görünüm'), styleBtn,
-      folder ? el('span') : null, folder ? el('div', { class: 'hint' }, `${this.descendants([folder.id]).size - 1} alt klasör, ${state.tree.connections.filter((c) => this.descendants([folder.id]).has(c.folder_id)).length} bağlantı içerir. Alt klasörlere toplu simge/renk için sağ tık → Simge ve renk.`) : null);
+    const body = el('div', { class: 'form-grid' }, el('label', {}, tx('Ad')), name, el('label', {}, tx('Üst klasör')), parent, el('label', {}, tx('Görünüm')), styleBtn,
+      folder ? el('span') : null, folder ? el('div', { class: 'hint' }, `${this.descendants([folder.id]).size - 1}${tx(" alt klasör, ")}${state.tree.connections.filter((c) => this.descendants([folder.id]).has(c.folder_id)).length}${tx(" bağlantı içerir. Alt klasörlere toplu simge/renk için sağ tık → Simge ve renk.")}`) : null);
     return new Promise((resolve) => {
       openDialog({
-        title: folder ? `${folder.name} — Klasör Özellikleri` : 'Yeni Klasör', icon: folder ? 'props' : 'folder-plus', width: 520, body,
-        buttons: [{ label: 'İptal', onClick: () => resolve(null) }, { label: folder ? 'Kaydet' : 'Oluştur', primary: true, onClick: async () => {
-          if (!name.value.trim()) { toast('Klasör adı zorunludur.', 'warn'); return false; }
+        title: folder ? `${folder.name}${tx(" — Klasör Özellikleri")}` : tx('Yeni Klasör'), icon: folder ? 'props' : 'folder-plus', width: 520, body,
+        buttons: [{ label: tx('İptal'), onClick: () => resolve(null) }, { label: folder ? tx('Kaydet') : tx('Oluştur'), primary: true, onClick: async () => {
+          if (!name.value.trim()) { toast(tx('Klasör adı zorunludur.'), 'warn'); return false; }
           const payload = { name: name.value.trim(), parent_id: parent.value || null, icon: ic, color, sort: f.sort || 0 };
           const saved = folder ? await put(`/api/folders/${folder.id}`, payload) : await post('/api/folders', payload);
           if (payload.parent_id) this.expanded.add(payload.parent_id);
@@ -1310,16 +1313,16 @@ class App {
 
   async moveSelected() {
     const scope = this.selectionScope();
-    if (!scope.ids.length && !scope.folder_ids.length) { toast('Taşınacak öğe seçin.', 'warn'); return; }
+    if (!scope.ids.length && !scope.folder_ids.length) { toast(tx('Taşınacak öğe seçin.'), 'warn'); return; }
     const exclude = this.descendants(scope.folder_ids);
     const target = el('select', { size: 12, class: 'folder-picker' }, ...folderOptions(exclude).map((o) => el('option', { value: o.value }, o.label)));
     target.value = '';
-    const newSub = el('input', { type: 'text', placeholder: 'İsteğe bağlı: hedefin altında yeni klasör oluştur', maxlength: 200 });
+    const newSub = el('input', { type: 'text', placeholder: tx('İsteğe bağlı: hedefin altında yeni klasör oluştur'), maxlength: 200 });
     openDialog({
-      title: `Klasöre taşı — ${scope.ids.length} bağlantı, ${scope.folder_ids.length} klasör`, icon: 'folder-open', width: 520,
-      body: el('div', { class: 'form-grid' }, el('label', {}, 'Hedef klasör'), target, el('label', {}, 'Yeni alt klasör'), newSub,
-        el('span'), el('div', { class: 'hint' }, 'Klasörler alt klasörleri ve içerikleriyle birlikte taşınır. Sürükle-bırak ile de taşıyabilirsiniz.')),
-      buttons: [{ label: 'İptal' }, { label: 'Taşı', primary: true, onClick: async () => {
+      title: `${tx("Klasöre taşı — ")}${scope.ids.length}${tx(" bağlantı, ")}${scope.folder_ids.length}${tx(" klasör")}`, icon: 'folder-open', width: 520,
+      body: el('div', { class: 'form-grid' }, el('label', {}, tx('Hedef klasör')), target, el('label', {}, tx('Yeni alt klasör')), newSub,
+        el('span'), el('div', { class: 'hint' }, tx('Klasörler alt klasörleri ve içerikleriyle birlikte taşınır. Sürükle-bırak ile de taşıyabilirsiniz.'))),
+      buttons: [{ label: tx('İptal') }, { label: tx('Taşı'), primary: true, onClick: async () => {
         let dest = target.value || null;
         if (newSub.value.trim()) dest = (await post('/api/folders', { name: newSub.value.trim(), parent_id: dest })).id;
         if (scope.ids.length) await post('/api/connections/bulk', { ids: scope.ids, action: 'move', folder_id: dest });
@@ -1327,7 +1330,7 @@ class App {
         if (dest) this.expanded.add(dest);
         await this.reloadTree();
         this.persistTree();
-        toast('Taşındı.', 'ok');
+        toast(tx('Taşındı.'), 'ok');
       } }],
     });
   }
@@ -1337,14 +1340,14 @@ class App {
     const conns = state.tree.connections.filter((c) => this.sel.has(`c:${c.id}`));
     if (folders.length) await styleFolders(this, folders);
     else if (conns.length) await styleConnections(this, conns);
-    else toast('Simge/renk için bir klasör veya bağlantı seçin.', 'warn');
+    else toast(tx('Simge/renk için bir klasör veya bağlantı seçin.'), 'warn');
   }
 
   async resetCert(c) {
-    if (!(await confirmDialog(`"${c.name}" için onaylı sertifika parmak izi silinsin mi?`, { okLabel: 'Sıfırla' }))) return;
+    if (!(await confirmDialog(`"${c.name}${tx("\" için onaylı sertifika parmak izi silinsin mi?")}`, { okLabel: tx('Sıfırla') }))) return;
     await del(`/api/connections/${c.id}/certificate`);
     await this.reloadTree();
-    toast('Sertifika onayı sıfırlandı.', 'ok');
+    toast(tx('Sertifika onayı sıfırlandı.'), 'ok');
   }
 
   revealInTree(id, kind = 'c') {
@@ -1364,18 +1367,18 @@ class App {
   // ---------------------------------------------------------------- kimlik bilgileri paneli
   renderCredentials() {
     const box = $('credList');
-    const q = $('credSearch').value.trim().toLocaleLowerCase('tr');
+    const q = $('credSearch').value.trim().toLocaleLowerCase(language);
     renderCredentialSidebar(this, box, q);
     const sel = $('addrCred');
     const cur = sel.value;
-    sel.replaceChildren(el('option', { value: '' }, 'Kimlik bilgisi: sor / yok'), ...state.credentials.map((c) => el('option', { value: c.id }, `🔑 ${c.name}`)));
+    sel.replaceChildren(el('option', { value: '' }, tx('Kimlik bilgisi: sor / yok')), ...state.credentials.map((c) => el('option', { value: c.id }, `🔑 ${c.name}`)));
     sel.value = state.credentials.some((c) => c.id === cur) ? cur : '';
   }
 
   renderWelcome() {
     const recent = state.tree.connections.filter((c) => c.last_connected_at || c.favorite)
       .sort((a, b) => (b.favorite - a.favorite) || (b.last_connected_at || '').localeCompare(a.last_connected_at || '')).slice(0, 8);
-    $('welcomeRecent').replaceChildren(...(recent.length ? [el('div', { class: 'hint' }, 'Sık kullanılan ve son bağlantılar'),
+    $('welcomeRecent').replaceChildren(...(recent.length ? [el('div', { class: 'hint' }, tx('Sık kullanılan ve son bağlantılar')),
       el('div', { class: 'recent-grid' }, ...recent.map((c) => {
         const ic = icon(c.icon || 'monitor');
         if (c.color) ic.style.color = c.color;
@@ -1389,7 +1392,7 @@ class App {
   async connectAddress(raw) {
     const v = (raw || '').trim();
     if (!v) { this.focusAddress(); return; }
-    if (this.lockMode) { toast('Kasa kilitli. Önce kasayı açın.', 'warn'); return; }
+    if (this.lockMode) { toast(tx('Kasa kilitli. Önce kasayı açın.'), 'warn'); return; }
     const remember = () => {
       this.addrHistory = [v, ...this.addrHistory.filter((item) => item !== v)].slice(0, 15);
       $('address').value = '';
@@ -1407,12 +1410,12 @@ class App {
     };
     const address = parseAddress(v);
     if (address?.protocol !== 'ssh') {
-      const name = v.toLocaleLowerCase('tr');
-      const named = state.tree.connections.filter((c) => c.name.toLocaleLowerCase('tr') === name);
+      const name = v.toLocaleLowerCase(language);
+      const named = state.tree.connections.filter((c) => c.name.toLocaleLowerCase(language) === name);
       if (named.length) return choose(named);
     }
     if (!address) {
-      toast('Geçersiz sunucu adresi.', 'warn');
+      toast(tx('Geçersiz sunucu adresi.'), 'warn');
       return;
     }
     const { protocol, host, port, username } = address;
@@ -1441,7 +1444,7 @@ class App {
   async connect(id) {
     const conn = state.tree.connections.find((c) => c.id === id);
     if (!conn) return;
-    if (this.lockMode) { toast('Kasa kilitli. Önce kasayı açın.', 'warn'); return; }
+    if (this.lockMode) { toast(tx('Kasa kilitli. Önce kasayı açın.'), 'warn'); return; }
     this.openTab(conn);
   }
 
@@ -1470,7 +1473,7 @@ class App {
 
   async closeTab(t, { force = false,discard=false } = {}) {
     if (!force && t.status === 'connected' && state.prefs.confirm_close !== false
-      && !(await confirmDialog(`"${t.title}" oturumu kapatılsın mı?`, { okLabel: 'Kapat' }))) return;
+      && !(await confirmDialog(`"${t.title}${tx("\" oturumu kapatılsın mı?")}`, { okLabel: tx('Kapat') }))) return;
     if(t.isLogging&&!discard){await t.stopLog();if(t.isLogging)return;}
     const i = this.tabs.indexOf(t);
     t.destroy();
@@ -1487,14 +1490,14 @@ class App {
 
   closeAll(force = false) {
     if (!force && this.tabs.some((x) => x.status === 'connected')) {
-      confirmDialog(`${this.tabs.length} sekme kapatılsın mı?`, { okLabel: 'Tümünü kapat' }).then((ok) => { if (ok) this.closeAll(true); });
+      confirmDialog(`${this.tabs.length}${tx(" sekme kapatılsın mı?")}`, { okLabel: tx('Tümünü kapat') }).then((ok) => { if (ok) this.closeAll(true); });
       return;
     }
     [...this.tabs].forEach((x) => this.closeTab(x, { force: true }));
   }
 
   async renameTab(t) {
-    const v = await formDialog({ title: 'Sekmeyi yeniden adlandır', icon: 'edit', fields: [{ name: 'title', label: 'Başlık', value: t.title }] });
+    const v = await formDialog({ title: tx('Sekmeyi yeniden adlandır'), icon: 'edit', fields: [{ name: 'title', label: tx('Başlık'), value: t.title }] });
     if (v?.title?.trim()) { t.title = v.title.trim(); this.renderTabs(); }
   }
 
@@ -1508,7 +1511,7 @@ class App {
     const box = $('tabs');
     const scroll = box.scrollLeft;
     box.replaceChildren(...this.tabs.map((t, i) => {
-      const close = el('button', { class: 'close', title: 'Kapat' }, icon('close', 'sm'));
+      const close = el('button', { class: 'close', title: tx('Kapat') }, icon('close', 'sm'));
       close.addEventListener('click', (e) => { e.stopPropagation(); this.closeTab(t); });
       const ic = icon(symbols(t.conn), 'sm');
       const node = el('div', { class: `tab ${t === this.active ? 'active' : ''}`, draggable: 'true', dataset: { id: t.id }, title: `${t.title}\n${t.conn.host}:${t.conn.port}` },
@@ -1544,7 +1547,7 @@ class App {
     box.replaceChildren(...this.tabs.map((t) => el('div', { class: `open-item ${t === this.active ? 'active' : ''}`, onclick: () => this.activate(t),
       oncontextmenu: (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, this.tabMenu(t)); } },
     el('span', { class: `dot ${t.status}` }), el('span', { class: 'title' }, t.title), el('span', { class: 'hint' }, t.conn.host))));
-    if (!this.tabs.length) box.append(el('div', { class: 'tree-empty' }, 'Açık oturum yok.'));
+    if (!this.tabs.length) box.append(el('div', { class: 'tree-empty' }, tx('Açık oturum yok.')));
   }
 
   onTabStatus(t) {
@@ -1558,8 +1561,8 @@ class App {
     if(t.term){await t.paste();return;}
     const text = await unwrap(window.desktop.clipboard()).catch(() => '');
     if (this.lockMode || this.active !== t || t.status !== 'connected') return;
-    const value = await formDialog({ title: 'Uzak panoya metin gönder', icon: 'paste', okLabel: 'Gönder', fields: [{ name: 'text', label: 'Metin', type: 'textarea', rows: 8, value: text }],
-      intro: 'Metin uzak oturumun panosuna gönderilir. Uzak masaüstünde Ctrl+V ile yapıştırabilirsiniz.' });
+    const value = await formDialog({ title: tx('Uzak panoya metin gönder'), icon: 'paste', okLabel: tx('Gönder'), fields: [{ name: 'text', label: tx('Metin'), type: 'textarea', rows: 8, value: text }],
+      intro: tx('Metin uzak oturumun panosuna gönderilir. Uzak masaüstünde Ctrl+V ile yapıştırabilirsiniz.') });
     if (value?.text) requestAnimationFrame(() => {
       if (this.lockMode || this.active !== t || t.status !== 'connected') return;
       t.focus();
@@ -1573,33 +1576,33 @@ class App {
     const t = this.active;
     const conn = $('stConn').querySelector('span');
     if (t) {
-      conn.textContent = t.status === 'connected' ? `rdp://${t.conn.host}:${t.conn.port}` : t.status === 'connecting' ? `${t.conn.host} — bağlanıyor…` : `${t.conn.host} — bağlı değil`;
-      $('stProto').textContent = t.security ? `RDP · ${t.security}${t.microphone?.node ? ' · Mikrofon açık' : ''}` : 'RDP';
+      conn.textContent = t.status === 'connected' ? `rdp://${t.conn.host}:${t.conn.port}` : t.status === 'connecting' ? `${t.conn.host}${tx(" — bağlanıyor…")}` : `${t.conn.host}${tx(" — bağlı değil")}`;
+      $('stProto').textContent = t.security ? `RDP · ${t.security}${t.microphone?.node ? tx(' · Mikrofon açık') : ''}` : 'RDP';
       const info = t.displayInfo;
       $('stPerf').textContent = (info?.status === 'unavailable' ? DISPLAY_CHANNEL_STATUS[info.channel] : null)
         ?? DISPLAY_STATUS[info?.status] ?? '';
       $('stSize').textContent = t.remoteSize ? `${t.remoteSize[0]}×${t.remoteSize[1]}` : '—';
       const depth = info?.remoteColorDepth;
       if (depth && depth < 24) $('stSize').textContent += ` · ${depth} bit`;
-      $('stSize').title = depth ? `İstenen renk derinliği ${info.requestedColorDepth} bit. Sunucudan gelen görüntü ${depth} bit.` : '';
+      $('stSize').title = depth ? `${tx("İstenen renk derinliği ")}${info.requestedColorDepth}${tx(" bit. Sunucudan gelen görüntü ")}${depth} bit.` : '';
       $('stUser').textContent = t.conn.username ? `${t.conn.domain ? t.conn.domain + '\\' : ''}${t.conn.username}` : (state.credentials.find((c) => c.id === t.conn.credential_id)?.name || '—');
     } else {
-      conn.textContent = 'Bağlı değil';
+      conn.textContent = tx('Bağlı değil');
       ['stProto', 'stSize', 'stUser', 'stPerf'].forEach((id) => { $(id).textContent = '—'; });
       $('stSize').title = '';
     }
     const live = this.tabs.filter((x) => x.status === 'connected').length;
-    const activeMedia = [t?.recording ? '● Kayıt' : '', t?.sharing ? 'İzlemeye açık' : ''].filter(Boolean);
+    const activeMedia = [t?.recording ? tx('● Kayıt') : '', t?.sharing ? tx('İzlemeye açık') : ''].filter(Boolean);
     $('stMedia').textContent = activeMedia.join(' · ');
     $('stMedia').hidden = !activeMedia.length;
-    $('stCount').textContent = `${live}/${this.tabs.length} oturum`;
+    $('stCount').textContent = `${live}/${this.tabs.length}${tx(" oturum")}`;
     if (t?.term) {
-      conn.textContent = t.status==='connected' ? t.conn.host : t.conn.host+' — '+(t.status==='connecting'?'bağlanıyor…':'bağlı değil');
+      conn.textContent = t.status==='connected' ? t.conn.host : t.conn.host+' — '+(t.status==='connecting'?tx('bağlanıyor…'):tx('bağlı değil'));
       $('stProto').textContent = connectionProtocol(t.conn);
       $('stSize').textContent = t.term.cols+'×'+t.term.rows;
-      $('stSize').title = 'Terminal sütun ve satırları';
-      $('stPerf').textContent = t.conn.protocol==='serial' ? t.conn.options.baud_rate+' baud' : t.conn.jump_session_id ? 'Atlama sunucusu' : '';
-      $('stMedia').textContent = t.isLogging ? '● Terminal kaydı' : '';
+      $('stSize').title = tx('Terminal sütun ve satırları');
+      $('stPerf').textContent = t.conn.protocol==='serial' ? t.conn.options.baud_rate+' baud' : t.conn.jump_session_id ? tx('Atlama sunucusu') : '';
+      $('stMedia').textContent = t.isLogging ? tx('● Terminal kaydı') : '';
       $('stMedia').hidden = !t.isLogging;
     }
     const on = t?.status === 'connected';
@@ -1619,28 +1622,28 @@ class App {
   async fullscreen() {
     try {
       this.syncFullscreen(await unwrap(window.desktop.windowState('fullscreen')));
-    } catch { toast('Tam ekran açılamadı.', 'warn'); }
+    } catch { toast(tx('Tam ekran açılamadı.'), 'warn'); }
   }
 
   shortcutsDialog() {
-    const rows = [['Alt+N', 'Yeni bağlantı'], ['Ctrl+Shift+T', 'Hızlı bağlan'], ['F9', 'Bağlantı yöneticisini göster/gizle'], ['F2', 'Özellikler'],
-      ['Del', 'Seçilenleri sil'], ['Enter', 'Seçilenlere bağlan'], ['Ctrl+A', 'Tüm bağlantıları seç'], ['Ctrl/Shift+tık', 'Çoklu seçim'],
-      ['Ctrl+Alt+End', 'Uzak oturuma Ctrl+Alt+Del'], ['Ctrl+Alt+← / →', 'Önceki / sonraki sekme'], ['Ctrl+Alt+Enter', 'Tam ekran'], ['Ctrl+Alt+L', 'Kasayı kilitle'],
-      ['Orta tık (sekme)', 'Sekmeyi kapat'], ['Sürükle-bırak', 'Bağlantı veya klasörü taşı']];
-    openDialog({ title: 'Klavye Kısayolları', icon: 'keyboard', width: 560,
+    const rows = [['Alt+N', tx('Yeni bağlantı')], ['Ctrl+Shift+T', tx('Hızlı bağlan')], ['F9', tx('Bağlantı yöneticisini göster/gizle')], ['F2', tx('Özellikler')],
+      ['Del', tx('Seçilenleri sil')], ['Enter', tx('Seçilenlere bağlan')], ['Ctrl+A', tx('Tüm bağlantıları seç')], [tx('Ctrl/Shift+tık'), tx('Çoklu seçim')],
+      ['Ctrl+Alt+End', tx('Uzak oturuma Ctrl+Alt+Del')], ['Ctrl+Alt+← / →', tx('Önceki / sonraki sekme')], ['Ctrl+Alt+Enter', tx('Tam ekran')], ['Ctrl+Alt+L', tx('Kasayı kilitle')],
+      [tx('Orta tık (sekme)'), tx('Sekmeyi kapat')], [tx('Sürükle-bırak'), tx('Bağlantı veya klasörü taşı')]];
+    openDialog({ title: tx('Klavye Kısayolları'), icon: 'keyboard', width: 560,
       body: el('table', { class: 'grid' }, el('tbody', {}, ...rows.map(([k, d]) => el('tr', {}, el('td', {}, ...k.split(' / ').flatMap((x, i) => [i ? ' / ' : '', el('kbd', {}, x)])), el('td', {}, d))))),
-      buttons: [{ label: 'Kapat', primary: true }] });
+      buttons: [{ label: tx('Kapat'), primary: true }] });
   }
 
   aboutDialog() {
-    openDialog({ title: 'Remote Session Manager hakkında', icon: 'info', width: 520,
+    openDialog({ title: tx('Remote Session Manager hakkında'), icon: 'info', width: 520,
       body: el('div', { class: 'about' },
         el('img', { src: '/static/img/logo.png', alt: '', class: 'about-logo' }),
         el('h2', {}, 'Remote Session Manager'), el('p', {}, 'Windows x64 · Electron'),
-        el('p', {}, el('b', {}, `Sürüm ${this.version || '?'}`)),
-        el('p', { class: 'hint' }, 'JavaScript RDP motoru doğrudan uzak bilgisayara bağlanır. Yerel veriler AES-256-GCM, ChaCha20-Poly1305 ve XSalsa20-Poly1305 ile şifrelenir.'),
-        el('p', { class: 'hint' }, 'Kayıtlı kimlik bilgileri yalnız kullanıcıya özel kasa PIN’iyle açılır.')),
-      buttons: [{ label: 'Kapat', primary: true }] });
+        el('p', {}, el('b', {}, `${tx("Sürüm ")}${this.version || '?'}`)),
+        el('p', { class: 'hint' }, tx('JavaScript RDP motoru doğrudan uzak bilgisayara bağlanır. Yerel veriler AES-256-GCM, ChaCha20-Poly1305 ve XSalsa20-Poly1305 ile şifrelenir.')),
+        el('p', { class: 'hint' }, tx('Kayıtlı kimlik bilgileri yalnız kullanıcıya özel kasa PIN’iyle açılır.'))),
+      buttons: [{ label: tx('Kapat'), primary: true }] });
   }
 }
 

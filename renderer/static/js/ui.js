@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 import { emit, state } from './api.js';
 // DOM, menü, diyalog ve bildirim yardımcıları.
 export function el(tag, attrs = {}, ...children) {
@@ -112,8 +113,8 @@ function createMenu(x, y, items, { anchor, onClose, placement, depth = 0 }) {
       e.stopPropagation();
       if (item.submenu) { openChild(btn, item); return; }
       closeMenu();
-      try { item.action?.()?.catch?.((error) => toast(error.message || 'İşlem tamamlanamadı.', 'err')); }
-      catch (error) { toast(error.message || 'İşlem tamamlanamadı.', 'err'); }
+      try { item.action?.()?.catch?.((error) => toast(error.message || tx('İşlem tamamlanamadı.'), 'err')); }
+      catch (error) { toast(error.message || tx('İşlem tamamlanamadı.'), 'err'); }
     });
     btn.addEventListener('keydown', (e) => {
       if (item.submenu && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); openChild(btn, item, true); }
@@ -162,7 +163,7 @@ export function openDialog({ title, icon: ic = null, width = 520, body, buttons 
   const previousFocus = document.activeElement;
   const back = el('div', { class: 'modal-back' });
   const dlg = el('div', { class: 'dialog', style: { width: `${width}px` }, role: 'dialog', 'aria-modal': 'true' });
-  const xBtn = el('button', { class: 'x', title: 'Kapat (Esc)' }, icon('close'));
+  const xBtn = el('button', { class: 'x', title: tx('Kapat (Esc)') }, icon('close'));
   const head = el('div', { class: 'dlg-title' }, ic ? icon(ic) : null, el('span', {}, title), xBtn);
   const bodyEl = el('div', { class: 'dlg-body' });
   if (body) bodyEl.append(body);
@@ -258,14 +259,14 @@ export function dismissDialogs() {
   for (const dialog of [...dialogStack].reverse()) void dialog.close(true);
 }
 
-export function confirmDialog(message, { title = 'Onay', okLabel = 'Tamam', danger = false, parent = null } = {}) {
+export function confirmDialog(message, { title = tx('Onay'), okLabel = tx('Tamam'), danger = false, parent = null } = {}) {
   return new Promise((resolve) => {
     let done = false;
     openDialog({
       title, width: 440, icon: danger ? 'warning' : 'info', parent,
       body: el('div', { style: { lineHeight: '1.6', whiteSpace: 'pre-line' } }, message),
       buttons: [
-        { label: 'İptal', onClick: () => { done = true; resolve(false); } },
+        { label: tx('İptal'), onClick: () => { done = true; resolve(false); } },
         { label: okLabel, primary: !danger, danger, onClick: () => { done = true; resolve(true); } },
       ],
       onClose: () => { if (!done) resolve(false); },
@@ -274,7 +275,7 @@ export function confirmDialog(message, { title = 'Onay', okLabel = 'Tamam', dang
 }
 
 // fields: [{name, label, type, value, options, placeholder, hint}]
-export function formDialog({ title, fields, okLabel = 'Tamam', width = 480, icon: ic = null, intro = null, parent = null }) {
+export function formDialog({ title, fields, okLabel = tx('Tamam'), width = 480, icon: ic = null, intro = null, parent = null }) {
   return new Promise((resolve) => {
     let done = false;
     const form = el('div', { class: 'form-grid' });
@@ -302,7 +303,7 @@ export function formDialog({ title, fields, okLabel = 'Tamam', width = 480, icon
     openDialog({
       title, width, icon: ic, body: form, parent,
       buttons: [
-        { label: 'İptal', onClick: () => { done = true; resolve(null); } },
+        { label: tx('İptal'), onClick: () => { done = true; resolve(null); } },
         {
           label: okLabel, primary: true, onClick: () => {
             const out = {};
@@ -347,15 +348,15 @@ export function fmtBytes(n) {
 export function fmtDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
-  return d.toLocaleString('tr-TR', { timeZone: state.prefs.timezone || 'Europe/Istanbul', hour12: state.prefs.time_format === '12' });
+  return d.toLocaleString(document.documentElement.lang === 'tr' ? 'tr-TR' : 'en-US', { timeZone: state.prefs.timezone || 'Europe/Istanbul', hour12: state.prefs.time_format === '12' });
 }
 
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Panoya kopyalandı.', 'ok', 1800);
+    toast(tx('Panoya kopyalandı.'), 'ok', 1800);
   } catch {
-    toast('Panoya erişilemedi (tarayıcı izni gerekli).', 'warn');
+    toast(tx('Panoya erişilemedi (tarayıcı izni gerekli).'), 'warn');
   }
 }
 

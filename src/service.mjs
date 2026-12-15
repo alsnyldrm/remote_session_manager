@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { treeTransfer } from './shell/transfer.mjs';
 import { SHELL_OPTIONS, ALGORITHMS } from './shell/options.mjs';
 import { shellData, shellSpace } from './shell/data.mjs';
@@ -29,7 +30,7 @@ function prefsOf(input) {
     if (key === 'ui_palette' && validPaletteId(value)) prefs[key] = value;
     if (key === 'sidebar_width' && Number.isInteger(value)) prefs[key] = Math.max(180, Math.min(700, value));
     if (key === 'vault_timeout') {
-      requireValue(Number.isInteger(value) && value >= 0 && value <= 1440, 'Kasa zaman aşımını 0 ile 1440 arasında tam dakika olarak girin.');
+      requireValue(Number.isInteger(value) && value >= 0 && value <= 1440, tx('Kasa zaman aşımını 0 ile 1440 arasında tam dakika olarak girin.'));
       prefs[key] = value;
     }
     if (key === 'tree_expanded' && Array.isArray(value)) prefs[key] = value.slice(0, 2000).filter((id) => typeof id === 'string' && id.length <= 40);
@@ -37,7 +38,7 @@ function prefsOf(input) {
   for(const [key,value] of Object.entries(input??{})){
     if(['font_size','scrollback'].includes(key)&&Number.isInteger(value))prefs[key]=Math.max(key==='font_size'?8:100,Math.min(key==='font_size'?40:100000,value));
     if(['font_family','color_scheme','cursor_style','bell','quick_command_set','highlight_set','log_template','log_directory','log_destination','timezone','clock_format','session_browser_view','session_browser_folder'].includes(key)&&(value===null||(typeof value==='string'&&value.length<=500&&!value.includes('\0'))))prefs[key]=value;
-    if(key==='timezone'&&value){try{new Intl.DateTimeFormat('tr',{timeZone:value});}catch{throw new UserError(400,'Saat dilimi geçersiz.');}}
+    if(key==='timezone'&&value){try{new Intl.DateTimeFormat('tr',{timeZone:value});}catch{throw new UserError(400,tx('Saat dilimi geçersiz.'));}}
   }
   return prefs;
 }
@@ -68,14 +69,14 @@ export class LocalService {
 
   async save(draft, options) {
     const session = this.session;
-    requireValue(session, 'Kasa kilitli. Önce kasayı açın.', 423);
+    requireValue(session, tx('Kasa kilitli. Önce kasayı açın.'), 423);
     await this.store.save(draft, session.fileKey, session.salt, session.key, options);
     session.doc = draft;
   }
 
   acquire() {
     this.tick();
-    requireValue(this.key, 'Kasa kilitli. Önce kasayı açın.', 423);
+    requireValue(this.key, tx('Kasa kilitli. Önce kasayı açın.'), 423);
     return { id: this.profile.id, key: this.key, epoch: this.epoch };
   }
 
@@ -132,18 +133,18 @@ export class LocalService {
   }
 
   checkEpoch(epoch) {
-    requireValue(epoch === this.epoch, 'Kasa kilitlendi. Yeniden deneyin.', 423);
+    requireValue(epoch === this.epoch, tx('Kasa kilitlendi. Yeniden deneyin.'), 423);
   }
 
   async unlock(password, config) {
-    requireValue(this.lockedUntil <= Date.now(), 'Çok fazla hatalı deneme. Tekrar denemeden önce bekleyin.', 429);
+    requireValue(this.lockedUntil <= Date.now(), tx('Çok fazla hatalı deneme. Tekrar denemeden önce bekleyin.'), 429);
     try { return await this.store.unlock(password, config); }
     catch (error) {
       if (error.status !== 403) throw error;
       const delay = lockDelay(++this.failures);
       this.lockedUntil = delay ? Date.now() + delay : 0;
       await this.store.audit('vault.unlock_failed');
-      if (delay) throw new UserError(429, 'Çok fazla hatalı deneme. Kasa geçici olarak kilitlendi.');
+      if (delay) throw new UserError(429, tx('Çok fazla hatalı deneme. Kasa geçici olarak kilitlendi.'));
       throw error;
     }
   }
@@ -151,8 +152,8 @@ export class LocalService {
   async vault(action, body) {
     if (action === 'change-password') return this.changePassword(body);
     if (action === 'reset') return this.reset(body.confirm);
-    requireValue(['setup', 'new', 'unlock', 'restore', 'import'].includes(action), 'Kasa işlemi bulunamadı.', 404);
-    requireValue(!this.session, 'Kasa zaten açık.', 409);
+    requireValue(['setup', 'new', 'unlock', 'restore', 'import'].includes(action), tx('Kasa işlemi bulunamadı.'), 404);
+    requireValue(!this.session, tx('Kasa zaten açık.'), 409);
     const epoch = this.epoch;
     let next;
     let event;
@@ -160,8 +161,8 @@ export class LocalService {
     try {
       if (action === 'setup' || action === 'new') {
         const replace = action === 'new' && body.confirm === true;
-        requireValue(!this.store.hasWorkspace || replace, 'Kasa zaten oluşturuldu.', 409);
-        requireValue(checkVaultPassword(body.password, true), 'Kasa şifresi 12–512 karakter olmalıdır.');
+        requireValue(!this.store.hasWorkspace || replace, tx('Kasa zaten oluşturuldu.'), 409);
+        requireValue(checkVaultPassword(body.password, true), tx('Kasa şifresi 12–512 karakter olmalıdır.'));
         const salt = randomBytes(CONFIG_SALT_BYTES);
         const fileKey = await configPasswordKey(body.password, salt);
         next = {
@@ -174,20 +175,20 @@ export class LocalService {
         });
         event = 'vault.created';
       } else if (action === 'restore') {
-        requireValue(!this.store.hasWorkspace && this.store.recovery, 'Geri yüklenecek yerel kasa yedeği bulunamadı.', 404);
+        requireValue(!this.store.hasWorkspace && this.store.recovery, tx('Geri yüklenecek yerel kasa yedeği bulunamadı.'), 404);
         importedBytes = await readBounded(this.store.recovery, MAX_CONFIG_BYTES);
         next = await this.unlock(body.password, importedBytes);
         validateTransferWorkspace(next);
         event = 'vault.restored';
       } else if (action === 'import') {
-        requireValue(!this.store.hasWorkspace || body.confirm === true, 'Mevcut kasayı yedeklemek için onay verin.', 409);
-        requireValue(body.bytes instanceof Uint8Array && body.bytes.byteLength <= MAX_CONFIG_BYTES, 'Çalışma alanı dosyası geçersiz.');
+        requireValue(!this.store.hasWorkspace || body.confirm === true, tx('Mevcut kasayı yedeklemek için onay verin.'), 409);
+        requireValue(body.bytes instanceof Uint8Array && body.bytes.byteLength <= MAX_CONFIG_BYTES, tx('Çalışma alanı dosyası geçersiz.'));
         importedBytes = Buffer.from(body.bytes);
         next = await this.unlock(body.password, importedBytes);
         validateTransferWorkspace(next);
         event = 'vault.imported';
       } else {
-        requireValue(this.store.hasWorkspace, 'Önce bir kasa oluşturun veya şifreli dosya açın.', 409);
+        requireValue(this.store.hasWorkspace, tx('Önce bir kasa oluşturun veya şifreli dosya açın.'), 409);
         next = await this.unlock(body.password);
         event = 'vault.unlocked';
       }
@@ -227,11 +228,11 @@ export class LocalService {
     const token = this.acquire();
     const session = this.session;
     requireValue(checkVaultPassword(body.current) && checkVaultPassword(body.password, true),
-      'Mevcut şifreyi ve en az 12 karakterli yeni şifreyi girin.');
+      tx('Mevcut şifreyi ve en az 12 karakterli yeni şifreyi girin.'));
     const current = await configPasswordKey(body.current, session.salt);
     try {
       this.checkEpoch(token.epoch);
-      requireValue(timingSafeEqual(session.fileKey, current), 'Mevcut kasa şifresi hatalı.', 403);
+      requireValue(timingSafeEqual(session.fileKey, current), tx('Mevcut kasa şifresi hatalı.'), 403);
     } finally { current.fill(0); }
     const salt = randomBytes(CONFIG_SALT_BYTES);
     let fileKey = await configPasswordKey(body.password, salt);
@@ -249,7 +250,7 @@ export class LocalService {
   }
 
   async reset(confirm) {
-    requireValue(confirm === 'SIFIRLA' && this.store.hasWorkspace, 'Onay için SIFIRLA yazın.');
+    requireValue(confirm === tx('SIFIRLA') && this.store.hasWorkspace, tx('Onay için SIFIRLA yazın.'));
     this.lock('vault_reset', false);
     await this.store.archive();
     this.failures = 0;
@@ -261,7 +262,7 @@ export class LocalService {
 
   guardTransfer(token) {
     this.tick();
-    requireValue(this.same(token), 'Kasa kilitlendi. Yeniden deneyin.', 423);
+    requireValue(this.same(token), tx('Kasa kilitlendi. Yeniden deneyin.'), 423);
   }
 
   transferInfo(token) {
@@ -278,17 +279,17 @@ export class LocalService {
       if (format === 'backup') {
         bytes = await this.store.readConfig();
       } else {
-        requireValue(format === 'rsmcfg' || format === 'csv', 'Dışa aktarım biçimi geçersiz.');
+        requireValue(format === 'rsmcfg' || format === 'csv', tx('Dışa aktarım biçimi geçersiz.'));
         const source = { doc: session.doc, key: session.key };
         const picked = selectWorkspace(source, body.selection, format === 'csv');
         if (format === 'csv') {
           bytes = writeCsv(picked.doc.space, folderPaths(picked.doc.space.folders));
         } else {
-          requireValue(checkVaultPassword(body.password), 'Mevcut kasa şifresini girin.');
+          requireValue(checkVaultPassword(body.password), tx('Mevcut kasa şifresini girin.'));
           const current = await configPasswordKey(body.password, session.salt);
           try {
             guard();
-            requireValue(timingSafeEqual(current, session.fileKey), 'Mevcut kasa şifresi hatalı.', 403);
+            requireValue(timingSafeEqual(current, session.fileKey), tx('Mevcut kasa şifresi hatalı.'), 403);
           } finally { current.fill(0); }
           const salt = randomBytes(CONFIG_SALT_BYTES);
           const fileKey = await configPasswordKey(body.password, salt);
@@ -326,14 +327,14 @@ export class LocalService {
   transferSource(token, id) {
     this.guardTransfer(token);
     const selected = this.pendingTransfer;
-    requireValue(selected && selected.id === id && selected.epoch === token.epoch, 'Aktarım dosyasını yeniden seçin.', 409);
+    requireValue(selected && selected.id === id && selected.epoch === token.epoch, tx('Aktarım dosyasını yeniden seçin.'), 409);
     return selected;
   }
 
   previewTransfer(token, id, password) {
     return this.run(async () => {
       const selected = this.transferSource(token, id);
-      requireValue(!selected.preview, 'Dosya zaten doğrulandı.', 409);
+      requireValue(!selected.preview, tx('Dosya zaten doğrulandı.'), 409);
       const encrypted = selected.format === 'rsmcfg';
       const fileLimit = encrypted ? MAX_CONFIG_BYTES : selected.format === 'csv' ? MAX_CSV_BYTES : 10_000_000;
       const bytes = await readBounded(selected.file, fileLimit);
@@ -368,7 +369,7 @@ export class LocalService {
     return this.run(async () => {
       const selected = this.transferSource(token, id);
       const source = selected.preview;
-      requireValue(source, 'Önce dosyayı doğrulayın.', 409);
+      requireValue(source, tx('Önce dosyayı doğrulayın.'), 409);
       let applied;
       if (selected.format !== 'rsmcfg') {
         const doc = structuredClone(this.doc);
@@ -402,17 +403,17 @@ export class LocalService {
   }
 
   connection(token, id, includeCredentials = false) {
-    requireValue(this.same(token), 'Kasa kilitli. Önce kasayı açın.', 423);
+    requireValue(this.same(token), tx('Kasa kilitli. Önce kasayı açın.'), 423);
     return rdpConnection(this.doc.space, this.key, token.id, id, includeCredentials);
   }
 
   terminalSave(token,update,event='shell.configuration_updated') {
-    return this.run(async()=>{requireValue(this.same(token),'Kasa kilitlendi.',423);const draft=structuredClone(this.doc);const result=await update(draft);requireValue(this.same(token),'Kasa kilitlendi.',423);await this.save(draft,{beforeCommit:()=>this.checkEpoch(token.epoch)});await this.store.audit(event);return result;});
+    return this.run(async()=>{requireValue(this.same(token),tx('Kasa kilitlendi.'),423);const draft=structuredClone(this.doc);const result=await update(draft);requireValue(this.same(token),tx('Kasa kilitlendi.'),423);await this.save(draft,{beforeCommit:()=>this.checkEpoch(token.epoch)});await this.store.audit(event);return result;});
   }
 
   rememberTrust(token, id, endpoint, fingerprint) {
     return this.run(async () => {
-      requireValue(this.same(token), 'Kasa kilitli. Önce kasayı açın.', 423);
+      requireValue(this.same(token), tx('Kasa kilitli. Önce kasayı açın.'), 423);
       const draft = structuredClone(this.doc);
       registerTrust(draft.space, id, endpoint, fingerprint);
       await this.save(draft);
@@ -449,7 +450,7 @@ export class LocalService {
       const token = this.acquire();
       const draft = structuredClone(this.doc);
       const items = draft.space.recordings;
-      requireValue(items.some((entry) => entry.id === id), 'Oturum kaydı bulunamadı.', 404);
+      requireValue(items.some((entry) => entry.id === id), tx('Oturum kaydı bulunamadı.'), 404);
       draft.space.recordings = items.filter((entry) => entry.id !== id);
       await this.save(draft);
       await this.store.audit('rdp.recording_deleted');
@@ -460,9 +461,9 @@ export class LocalService {
 
   request(method, route, body = {}) {
     return this.run(async () => {
-      requireValue(typeof route === 'string' && /^\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,2}$/.test(route), 'İşlem geçersiz.');
-      requireValue(['GET', 'POST', 'PUT', 'DELETE'].includes(method), 'İşlem geçersiz.');
-      requireValue(body !== null && typeof body === 'object' && !Array.isArray(body), 'İstek geçersiz.');
+      requireValue(typeof route === 'string' && /^\/api\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,2}$/.test(route), tx('İşlem geçersiz.'));
+      requireValue(['GET', 'POST', 'PUT', 'DELETE'].includes(method), tx('İşlem geçersiz.'));
+      requireValue(body !== null && typeof body === 'object' && !Array.isArray(body), tx('İstek geçersiz.'));
       const parts = route.split('/').slice(2);
       const [group, action, item] = parts;
       if (method === 'GET' && route === '/api/state') return { ...this.status(), prefs: this.profile?.prefs ?? {}, version: this.version };
@@ -510,9 +511,9 @@ export class LocalService {
       }
       if(group==='auth-profiles'){
         const converted={...body};if(body.password==='')converted.clear_password=true;
-        if(method==='DELETE')requireValue(!this.doc.space.connections.some(c=>c.credential_id===action),'Önce kimlik bilgisinin bağlantı atamalarını kaldırın.',409);
+        if(method==='DELETE')requireValue(!this.doc.space.connections.some(c=>c.credential_id===action),tx('Önce kimlik bilgisinin bağlantı atamalarını kaldırın.'),409);
         if(item==='duplicate'&&method==='POST'){
-          const source=this.doc.space.credentials.find(c=>c.id===action);requireValue(source,'Kimlik bilgisi bulunamadı.',404);
+          const source=this.doc.space.credentials.find(c=>c.id===action);requireValue(source,tx('Kimlik bilgisi bulunamadı.'),404);
           const draft=structuredClone(this.doc);const id=randomUUID();const row=structuredClone(source);row.id=id;row.name=source.name.slice(0,190)+' (Kopya)';
           const {rekeyRecord}=await import('./workspace.mjs');const moved=rekeyRecord(source,{doc:this.doc,key:token.key},{doc:{profile:{id:token.id}},key:token.key},true);
           const {reveal,protect}=await import('./shell/data.mjs');row.secrets={};for(const field of Object.keys(moved.secrets))row.secrets[field]=protect(token.key,token.id,id,field,reveal(token.key,token.id,source,field));draft.space.credentials.push(row);await this.save(draft);return workspace(draft.space,token.key,token.id,'GET',['credentials'],{}).find(c=>c.id===id);
@@ -528,7 +529,7 @@ export class LocalService {
       if(['keys','known-hosts','quick-command-folders','quick-command-sets','quick-commands','highlight-sets'].includes(group)){
         if(method==='GET')return shellData(this.doc.space,token.key,token.id,method,parts,body);
         if(group==='keys'&&item==='export'){
-          const current=await configPasswordKey(body.pin,this.session.salt);try{this.checkEpoch(token.epoch);requireValue(timingSafeEqual(current,this.session.fileKey),'Kasa şifresi hatalı.',403);}finally{current.fill(0);}
+          const current=await configPasswordKey(body.pin,this.session.salt);try{this.checkEpoch(token.epoch);requireValue(timingSafeEqual(current,this.session.fileKey),tx('Kasa şifresi hatalı.'),403);}finally{current.fill(0);}
         }
         const draft=structuredClone(this.doc);
         const result=await shellData(draft.space,token.key,token.id,method,parts,body);
@@ -542,7 +543,7 @@ export class LocalService {
         await this.store.audit(group + '.' + { POST: 'created', PUT: 'updated', DELETE: 'deleted' }[method]);
         return result;
       }
-      throw new UserError(404, 'İşlem bulunamadı.');
+      throw new UserError(404, tx('İşlem bulunamadı.'));
     });
   }
 }

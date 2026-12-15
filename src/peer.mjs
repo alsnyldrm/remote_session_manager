@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -25,7 +26,7 @@ export function localEndpoints() {
 
 export async function servePeer(address, hooks = {}) {
   requireValue(privateAddress(address) && (address === '127.0.0.1' || localEndpoints().includes(address)),
-    'Bir yerel ağ adresi seçin.');
+    tx('Bir yerel ağ adresi seçin.'));
   const expires = Date.now() + LIFETIME;
   const pem = await selfsigned.generate([{ name: 'commonName', value: LABEL }], {
     notBeforeDate: new Date(Date.now() - 60_000), notAfterDate: new Date(expires + 60_000),
@@ -79,7 +80,7 @@ export async function servePeer(address, hooks = {}) {
       server.removeListener('error', reject);
       resolve();
     });
-  }).catch(() => { throw new UserError(502, 'Yerel izleme bağlantısı açılamadı.'); });
+  }).catch(() => { throw new UserError(502, tx('Yerel izleme bağlantısı açılamadı.')); });
   server.on('error', () => close());
   const expiry = setTimeout(() => { if (!accepted) close(); }, LIFETIME);
   expiry.unref();
@@ -109,15 +110,15 @@ export async function servePeer(address, hooks = {}) {
 }
 
 export async function viewPeer(code, hooks = {}) {
-  requireValue(typeof code === 'string' && code.length < 6000 && /^[A-Za-z0-9_-]+$/.test(code), 'İzleme daveti geçersiz.');
+  requireValue(typeof code === 'string' && code.length < 6000 && /^[A-Za-z0-9_-]+$/.test(code), tx('İzleme daveti geçersiz.'));
   let details;
   try { details = JSON.parse(Buffer.from(code, 'base64url').toString('utf8')); }
-  catch { throw new UserError(400, 'İzleme daveti geçersiz.'); }
+  catch { throw new UserError(400, tx('İzleme daveti geçersiz.')); }
   requireValue(details && details.v === 1 && privateAddress(details.address) && Number.isInteger(details.port)
     && details.port > 1023 && details.port <= 65535 && typeof details.token === 'string'
     && /^[A-Za-z0-9_-]{43}$/.test(details.token) && typeof details.cert === 'string'
     && details.cert.startsWith('-----BEGIN CERTIFICATE-----') && Number.isSafeInteger(details.expires)
-    && details.expires > Date.now(), 'İzleme daveti geçersiz veya süresi dolmuş.');
+    && details.expires > Date.now(), tx('İzleme daveti geçersiz veya süresi dolmuş.'));
 
   return new Promise((resolve, reject) => {
     let accepted = false;
@@ -130,7 +131,7 @@ export async function viewPeer(code, hooks = {}) {
       ended = true;
       socket.destroy();
       if (accepted) hooks.end?.();
-      else reject(new UserError(502, 'İzleme oturumuna bağlanılamadı. Daveti ve ağ erişimini kontrol edin.'));
+      else reject(new UserError(502, tx('İzleme oturumuna bağlanılamadı. Daveti ve ağ erişimini kontrol edin.')));
     };
     socket.setTimeout(10000, fail);
     socket.once('secureConnect', () => {

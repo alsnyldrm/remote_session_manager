@@ -50,6 +50,13 @@ public static class RsmInstallWindow
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
 
+    public static int LanguageCount(IntPtr combo)
+    {
+        IntPtr count;
+        return SendMessageTimeout(combo, 0x146, IntPtr.Zero, IntPtr.Zero, 2, 500, out count)
+            == IntPtr.Zero ? -1 : count.ToInt32();
+    }
+
     public static int ProgressPosition(IntPtr bar)
     {
         const uint PBM_GETPOS = 0x408;
@@ -113,10 +120,36 @@ function Get-TestApp {
 try {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
     Copy-Item -LiteralPath $Installer -Destination $stagedInstaller
+    # Inspect the interactive language picker before exercising silent setup and upgrade.
+    $picker = Start-Process -FilePath $Installer -PassThru
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds(45)
+        do {
+            Start-Sleep -Milliseconds 150
+            $picker.Refresh()
+            $window = $picker.MainWindowHandle
+            if ($window -ne [IntPtr]::Zero) {
+                $combo = [RsmInstallWindow]::FindWindowEx($window, [IntPtr]::Zero, 'ComboBox', $null)
+                if ($combo -ne [IntPtr]::Zero) { break }
+            }
+        } while (-not $picker.HasExited -and [DateTime]::UtcNow -lt $deadline)
+        $labels = [RsmInstallWindow]::DescribeDialogs($picker.Id)
+        if (-not $combo -or [RsmInstallWindow]::LanguageCount($combo) -ne 2 -or $labels -notmatch 'English') {
+            throw "Kurucu iki dil sunmalı ve İngilizce seçili olmalı. $labels"
+        }
+        Write-Output 'Kurucuda iki dil ve varsayılan İngilizce doğrulandı.'
+        [void][RsmInstallWindow]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        if (-not $picker.WaitForExit(10000)) { throw 'Dil penceresi kapanmadı.' }
+    } finally {
+        if (-not $picker.HasExited) { $picker.Kill() }
+    }
     $firstTimer = [Diagnostics.Stopwatch]::StartNew()
     $first = Start-Process -FilePath $Installer -ArgumentList "/S /currentuser /D=$installDir" -PassThru
     if (-not $first.WaitForExit(120000) -or $first.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $app)) {
         throw 'İlk Windows kurulumu tamamlanmadı.'
+    }
+    if ((Get-Content -Raw -LiteralPath (Join-Path $installDir 'resources\language.txt')) -ne 'en') {
+        throw 'Yeni kurulumun dili İngilizce olmalı.'
     }
     $firstTimer.Stop()
     Write-Output ('İlk kurulum tamamlandı. Süre {0:F2} sn.' -f $firstTimer.Elapsed.TotalSeconds)

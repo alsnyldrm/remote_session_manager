@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { md4 } from 'hash-wasm';
 import { Reader, RdpError, asn, asnUInt, bytes, concat, integer, le16, le32, packetCheck, tlv } from './wire.mjs';
@@ -80,11 +81,11 @@ export class NtlmSeal {
   }
 
   unwrap(signed) {
-    packetCheck(signed.length >= 16, 'CredSSP sunucu imzası geçersiz.');
+    packetCheck(signed.length >= 16, tx('CredSSP sunucu imzası geçersiz.'));
     const plain = this.cipher.transform(signed.subarray(16));
     if (!timingSafeEqual(signed.subarray(0, 16), this.signature(plain))) {
       plain.fill(0);
-      throw new RdpError('CredSSP sunucu imzası doğrulanamadı.');
+      throw new RdpError(tx('CredSSP sunucu imzası doğrulanamadı.'));
     }
     return plain;
   }
@@ -99,7 +100,7 @@ function ntlmNegotiate() {
 function securityBuffer(message, offset) {
   const size = message.readUInt16LE(offset);
   const start = message.readUInt32LE(offset + 4);
-  packetCheck(start <= message.length && size <= message.length - start, 'NTLM sunucu meydan okuması geçersiz.');
+  packetCheck(start <= message.length && size <= message.length - start, tx('NTLM sunucu meydan okuması geçersiz.'));
   return message.subarray(start, start + size);
 }
 
@@ -116,7 +117,7 @@ function parseTargetInfo(data) {
     packetCheck(!attributes.has(type));
     attributes.set(type, reader.take(length));
   }
-  throw new RdpError('NTLM hedef bilgisi eksik.');
+  throw new RdpError(tx('NTLM hedef bilgisi eksik.'));
 }
 
 export function account(credentials) {
@@ -131,9 +132,9 @@ export function account(credentials) {
 
 async function answerChallenge(negotiate, challenge, credentials, host) {
   packetCheck(challenge.length >= 48 && challenge.subarray(0, 8).equals(NTLM_MAGIC) && challenge.readUInt32LE(8) === 2,
-    'Sunucu NTLMv2 kimlik doğrulaması sunmadı.');
+    tx('Sunucu NTLMv2 kimlik doğrulaması sunmadı.'));
   const flags = (challenge.readUInt32LE(20) & NTLM_FLAGS) >>> 0;
-  packetCheck((flags & REQUIRED_FLAGS) === REQUIRED_FLAGS, 'Sunucunun NTLM oturum güvenliği yetersiz.');
+  packetCheck((flags & REQUIRED_FLAGS) === REQUIRED_FLAGS, tx('Sunucunun NTLM oturum güvenliği yetersiz.'));
   const attributes = parseTargetInfo(securityBuffer(challenge, 40));
   const timestamp = attributes.get(7);
   const avFlags = attributes.get(6);
@@ -146,7 +147,7 @@ async function answerChallenge(negotiate, challenge, credentials, host) {
   const { username, domain: explicitDomain, password } = account(credentials);
   const domain = explicitDomain === '.' ? attributes.get(1)?.toString('utf16le') ?? '.'
     : explicitDomain || (username.includes('@') ? '' : attributes.get(2)?.toString('utf16le') ?? '');
-  packetCheck(username.length > 0, 'NLA bağlantısı için bir RDP kullanıcı adı kaydedin.');
+  packetCheck(username.length > 0, tx('NLA bağlantısı için bir RDP kullanıcı adı kaydedin.'));
   const passwordBytes = Buffer.from(password, 'utf16le');
   let ntHash;
   try { ntHash = Buffer.from(await md4(passwordBytes), 'hex'); }
@@ -201,15 +202,15 @@ function request({ version = CREDS_VERSION, token, publicKey, nonce, credentials
 }
 
 const NLA_STATUS = new Map([
-  [0xc0000064, 'Uzak sunucu kullanıcı hesabını bulamadı.'],
-  [0xc000006a, 'Uzak sunucu RDP parolasını reddetti.'],
-  [0xc000006d, 'Uzak sunucu NLA oturum açma isteğini reddetti. Bağlantının kimlik bilgisi ve etki alanı ayarlarını kontrol edin.'],
-  [0xc000006e, 'Uzak sunucu, hesabın oturum açma kısıtlaması nedeniyle bağlantıyı reddetti.'],
-  [0xc0000071, 'Uzak sunucudaki hesabın parolasının süresi dolmuş.'],
-  [0xc0000072, 'Uzak sunucudaki kullanıcı hesabı devre dışı.'],
-  [0xc000015b, 'Hesaba uzak masaüstü ile oturum açma yetkisi verilmemiş.'],
-  [0xc0000224, 'Uzak sunucudaki hesabın parolası değiştirilmeli.'],
-  [0xc0000234, 'Uzak sunucudaki kullanıcı hesabı kilitli.'],
+  [0xc0000064, tx('Uzak sunucu kullanıcı hesabını bulamadı.')],
+  [0xc000006a, tx('Uzak sunucu RDP parolasını reddetti.')],
+  [0xc000006d, tx('Uzak sunucu NLA oturum açma isteğini reddetti. Bağlantının kimlik bilgisi ve etki alanı ayarlarını kontrol edin.')],
+  [0xc000006e, tx('Uzak sunucu, hesabın oturum açma kısıtlaması nedeniyle bağlantıyı reddetti.')],
+  [0xc0000071, tx('Uzak sunucudaki hesabın parolasının süresi dolmuş.')],
+  [0xc0000072, tx('Uzak sunucudaki kullanıcı hesabı devre dışı.')],
+  [0xc000015b, tx('Hesaba uzak masaüstü ile oturum açma yetkisi verilmemiş.')],
+  [0xc0000224, tx('Uzak sunucudaki hesabın parolası değiştirilmeli.')],
+  [0xc0000234, tx('Uzak sunucudaki kullanıcı hesabı kilitli.')],
 ]);
 
 function response(data, card = false) {
@@ -231,11 +232,11 @@ function response(data, card = false) {
       publicKey = octets.take(octets.left);
     } else if (field === 0xa4) {
       const code = asnUInt(value);
-      if (code) throw new RdpError(card ? 'Uzak sunucu akıllı kartla NLA kimlik doğrulamasını reddetti.'
-        : NLA_STATUS.get(code >>> 0) ?? 'Uzak sunucu NLA kimlik doğrulamasını reddetti.', code);
+      if (code) throw new RdpError(card ? tx('Uzak sunucu akıllı kartla NLA kimlik doğrulamasını reddetti.')
+        : NLA_STATUS.get(code >>> 0) ?? tx('Uzak sunucu NLA kimlik doğrulamasını reddetti.'), code);
     }
   }
-  packetCheck(root.left === 0 && version >= 5, 'Sunucu güncel CredSSP sunucu anahtarı bağlamasını desteklemiyor.');
+  packetCheck(root.left === 0 && version >= 5, tx('Sunucu güncel CredSSP sunucu anahtarı bağlamasını desteklemiyor.'));
   return { version, token, publicKey };
 }
 
@@ -243,35 +244,35 @@ export function subjectKey(spki) {
   const outer = asn(new Reader(spki), 0x30);
   asn(outer, 0x30);
   const key = asn(outer, 3);
-  packetCheck(key.u8() === 0 && key.left > 0 && outer.left === 0, 'Sunucu sertifikasının anahtarı okunamadı.');
+  packetCheck(key.u8() === 0 && key.left > 0 && outer.left === 0, tx('Sunucu sertifikasının anahtarı okunamadı.'));
   return key.take(key.left);
 }
 
 export async function credssp(socket, reader, credentials, spki, host, allowed) {
-  packetCheck(allowed(), 'RDP bağlantısı kapatıldı.');
+  packetCheck(allowed(), tx('RDP bağlantısı kapatıldı.'));
   const negotiate = ntlmNegotiate();
   socket.write(request({ token: negotiate }));
   const challenge = response(await reader.der());
   const version = Math.min(CREDS_VERSION, challenge.version);
-  packetCheck(challenge.token, 'Sunucu CredSSP NTLMv2 meydan okuması göndermedi.');
+  packetCheck(challenge.token, tx('Sunucu CredSSP NTLMv2 meydan okuması göndermedi.'));
   const auth = await answerChallenge(negotiate, challenge.token, credentials, host);
   const send = new NtlmSeal(auth.sessionKey, 'client-to-server', auth.keyExchange);
   const receive = new NtlmSeal(auth.sessionKey, 'server-to-client', auth.keyExchange);
   auth.sessionKey.fill(0);
   try {
-    packetCheck(allowed(), 'RDP bağlantısı kapatıldı.');
+    packetCheck(allowed(), tx('RDP bağlantısı kapatıldı.'));
     const nonce = randomBytes(32);
     const key = subjectKey(spki);
     const binding = (direction) => digest('sha256', [Buffer.from('CredSSP ' + direction + ' Binding Hash\0'), nonce, key]);
     socket.write(request({ version, token: auth.authenticate, nonce, publicKey: send.wrap(binding('Client-To-Server')) }));
     auth.authenticate.fill(0);
     const reply = response(await reader.der());
-    packetCheck(reply.version >= version && reply.publicKey, 'CredSSP sunucusu TLS anahtarını doğrulayamadı.');
+    packetCheck(reply.version >= version && reply.publicKey, tx('CredSSP sunucusu TLS anahtarını doğrulayamadı.'));
     const actual = receive.unwrap(reply.publicKey);
     const expected = binding('Server-To-Client');
-    packetCheck(actual.length === expected.length && timingSafeEqual(actual, expected), 'CredSSP ile TLS sunucu anahtarı eşleşmedi.');
+    packetCheck(actual.length === expected.length && timingSafeEqual(actual, expected), tx('CredSSP ile TLS sunucu anahtarı eşleşmedi.'));
 
-    packetCheck(allowed(), 'RDP bağlantısı kapatıldı.');
+    packetCheck(allowed(), tx('RDP bağlantısı kapatıldı.'));
     const password = Buffer.from(auth.password, 'utf16le');
     const passwordCredentials = tlv(0x30, tlv(0xa0, tlv(4, Buffer.from(auth.domain, 'utf16le'))),
       tlv(0xa1, tlv(4, Buffer.from(auth.username, 'utf16le'))), tlv(0xa2, tlv(4, password)));
@@ -288,26 +289,26 @@ export async function credssp(socket, reader, credentials, spki, host, allowed) 
 
 const CARD_NLA = { select: 0x10000, step: 0x10001, seal: 0x10002, unseal: 0x10003, delegate: 0x10004, close: 0x10005, start: 0x10006 };
 const CARD_ERRORS = new Map([
-  [1223, 'Akıllı kart seçimi iptal edildi.'],
-  [0x8010000c, 'Windows kimlik bilgisi penceresinde akıllı kart sertifikanızı seçin.'],
-  [0x8010006b, 'Akıllı kart PIN’i reddedildi.'],
-  [0x8010006c, 'Akıllı kart PIN’i kilitlendi.'],
-  [0x80090303, 'Kerberos hedefi bulunamadı. Sunucunun tam DNS adını kullanın.'],
-  [0x80090311, 'Windows, Kerberos etki alanı denetleyicisine erişemedi.'],
-  [0xc000005e, 'Windows, Kerberos etki alanı denetleyicisine erişemedi.'],
-  [0x80090322, 'Kerberos hedef adı uyuşmuyor. Sunucunun tam DNS adını kullanın.'],
+  [1223, tx('Akıllı kart seçimi iptal edildi.')],
+  [0x8010000c, tx('Windows kimlik bilgisi penceresinde akıllı kart sertifikanızı seçin.')],
+  [0x8010006b, tx('Akıllı kart PIN’i reddedildi.')],
+  [0x8010006c, tx('Akıllı kart PIN’i kilitlendi.')],
+  [0x80090303, tx('Kerberos hedefi bulunamadı. Sunucunun tam DNS adını kullanın.')],
+  [0x80090311, tx('Windows, Kerberos etki alanı denetleyicisine erişemedi.')],
+  [0xc000005e, tx('Windows, Kerberos etki alanı denetleyicisine erişemedi.')],
+  [0x80090322, tx('Kerberos hedef adı uyuşmuyor. Sunucunun tam DNS adını kullanın.')],
 ]);
 
 export async function credsspSmartcard(socket, reader, pcsc, spki, host, parentWindow, allowed, onCardSelected) {
-  packetCheck(pcsc, 'Windows akıllı kart köprüsü açılamadı.');
-  const active = () => packetCheck(allowed() && !socket.destroyed, 'RDP bağlantısı kapatıldı.');
+  packetCheck(pcsc, tx('Windows akıllı kart köprüsü açılamadı.'));
+  const active = () => packetCheck(allowed() && !socket.destroyed, tx('RDP bağlantısı kapatıldı.'));
   const native = async (operation, data = Buffer.alloc(0)) => {
     active();
     const result = new Reader(await pcsc.call(CARD_NLA[operation], data));
     active();
     const status = result.u32();
     if (status) {
-      throw new RdpError(CARD_ERRORS.get(status) ?? 'Windows kartla Kerberos kimlik doğrulamasını tamamlayamadı.', status);
+      throw new RdpError(CARD_ERRORS.get(status) ?? tx('Windows kartla Kerberos kimlik doğrulamasını tamamlayamadı.'), status);
     }
     return result;
   };
@@ -331,23 +332,23 @@ export async function credsspSmartcard(socket, reader, pcsc, spki, host, parentW
         socket.write(request({ version, token: token.length ? token : undefined, publicKey: proof.take(proof.left), nonce }));
         const message = response(await reader.der(), true);
         packetCheck(message.version >= version && message.publicKey && !message.token,
-          'CredSSP sunucusu TLS anahtarını doğrulayamadı.');
+          tx('CredSSP sunucusu TLS anahtarını doğrulayamadı.'));
         const unsealed = await native('unseal', Buffer.from(message.publicKey));
         const actual = unsealed.take(unsealed.left);
         const expected = binding('Server-To-Client');
         packetCheck(actual.length === expected.length && timingSafeEqual(actual, expected),
-          'CredSSP ile TLS sunucu anahtarı eşleşmedi.');
+          tx('CredSSP ile TLS sunucu anahtarı eşleşmedi.'));
         const sealed = await native('delegate');
         active();
         const delegated = sealed.take(sealed.left);
-        packetCheck(delegated.length > 0, 'Windows akıllı kart kimlik bilgisini şifreleyemedi.');
+        packetCheck(delegated.length > 0, tx('Windows akıllı kart kimlik bilgisini şifreleyemedi.'));
         socket.write(request({ version, credentials: delegated }));
         return;
       }
-      packetCheck(token.length > 0 && round < 12, 'Kerberos güvenlik müzakeresi tamamlanamadı.');
+      packetCheck(token.length > 0 && round < 12, tx('Kerberos güvenlik müzakeresi tamamlanamadı.'));
       socket.write(request({ version, token }));
       const message = response(await reader.der(), true);
-      packetCheck(message.token && !message.publicKey, 'Sunucu Kerberos kimlik doğrulama yanıtı göndermedi.');
+      packetCheck(message.token && !message.publicKey, tx('Sunucu Kerberos kimlik doğrulama yanıtı göndermedi.'));
       version = Math.min(version, message.version);
       state = await native('step', Buffer.from(message.token));
     }

@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { randomUUID } from 'node:crypto';
 import { requireValue } from '../errors.mjs';
 import { emptyShell, protect, reveal, shellSpace } from './data.mjs';
@@ -25,7 +26,7 @@ export function mergeShell(source,target,picked) {
   for(const group of Object.keys(emptyShell()).filter(g=>g!=='imports'))for(const row of to[group])occupied.set(row.id,'shell.'+group);
   for(const group of Object.keys(emptyShell())){
     if(group==='imports'){to.imports=[...new Set([...to.imports,...from.imports])];continue;}
-    for(const row of from[group]){const owner=occupied.get(row.id);requireValue(!owner||owner==='shell.'+group,'Terminal kaydı mevcut kayıt kimliğiyle çakışıyor.',409);if(owner)continue;
+    for(const row of from[group]){const owner=occupied.get(row.id);requireValue(!owner||owner==='shell.'+group,tx('Terminal kaydı mevcut kayıt kimliğiyle çakışıyor.'),409);if(owner)continue;
       const next=structuredClone(row);if(next.secrets)for(const field of Object.keys(next.secrets))next.secrets[field]=protect(target.key,target.doc.profile.id,next.id,field,reveal(source.key,source.doc.profile.id,row,field));
       to[group].push(next);occupied.set(next.id,'shell.'+group);count++;
     }
@@ -33,12 +34,12 @@ export function mergeShell(source,target,picked) {
   return count;
 }
 export function treeTransfer(space,key,uid,body,workspace) {
-  requireValue(['copy','move'].includes(body.action)&&Array.isArray(body.folder_ids)&&Array.isArray(body.session_ids)&&body.folder_ids.length<=2000&&body.session_ids.length<=10000,'Ağaç seçimi geçersiz.');
-  const target=body.target_folder_id||null;if(target)requireValue(space.folders.some(f=>f.id===target),'Hedef klasör bulunamadı.',404);
-  const chosen=new Set(body.folder_ids);for(const id of chosen)requireValue(space.folders.some(f=>f.id===id),'Klasör bulunamadı.',404);
+  requireValue(['copy','move'].includes(body.action)&&Array.isArray(body.folder_ids)&&Array.isArray(body.session_ids)&&body.folder_ids.length<=2000&&body.session_ids.length<=10000,tx('Ağaç seçimi geçersiz.'));
+  const target=body.target_folder_id||null;if(target)requireValue(space.folders.some(f=>f.id===target),tx('Hedef klasör bulunamadı.'),404);
+  const chosen=new Set(body.folder_ids);for(const id of chosen)requireValue(space.folders.some(f=>f.id===id),tx('Klasör bulunamadı.'),404);
   const roots=space.folders.filter(f=>{if(!chosen.has(f.id))return false;let parent=f.parent_id;while(parent){if(chosen.has(parent))return false;parent=space.folders.find(r=>r.id===parent)?.parent_id;}return true;});
   const selected=new Set(roots.map(f=>f.id));let changed=true;while(changed){changed=false;for(const f of space.folders)if(selected.has(f.parent_id)&&!selected.has(f.id)){selected.add(f.id);changed=true;}}
-  requireValue(!selected.has(target),'Klasör kendi altına taşınamaz.');
+  requireValue(!selected.has(target),tx('Klasör kendi altına taşınamaz.'));
   const folders=space.folders.filter(f=>selected.has(f.id)),connections=space.connections.filter(c=>selected.has(c.folder_id)||body.session_ids.includes(c.id));
   if(body.action==='move'){
     for(const f of roots)workspace(space,key,uid,'PUT',['folders',f.id],{parent_id:target});

@@ -1,3 +1,4 @@
+import { tx, language } from './language.js';
 import { state, unwrap } from './api.js';
 import { confirmDialog, el, icon, openDialog, toast } from './ui.js';
 
@@ -15,33 +16,33 @@ function checkbox(text, available) {
 }
 
 function recordPicker(label, items, preset = null) {
-  const mode = select(label, [['all', `Tümü (${items.length})`], ['pick', 'Tek tek seç'], ['none', 'Hiçbiri']]);
+  const mode = select(label, [['all', `${tx("Tümü (")}${items.length})`], ['pick', tx('Tek tek seç')], ['none', tx('Hiçbiri')]]);
   mode.disabled = !items.length;
-  const search = el('input', { type: 'search', class: 'field-input', 'aria-label': label + ' içinde ara', placeholder: 'Ara…' });
+  const search = el('input', { type: 'search', class: 'field-input', 'aria-label': label + tx(' içinde ara'), placeholder: tx('Ara…') });
   const list = el('div', { class: 'transfer-list' });
-  const count = el('span', { class: 'hint', role: 'status' }, '0 seçili');
+  const count = el('span', { class: 'hint', role: 'status' }, tx('0 seçili'));
   const picker = el('div', { class: 'transfer-picker', hidden: true }, search, list, count);
   const chosen = new Set(preset || []);
   if (chosen.size) {
     mode.value = 'pick';
     picker.hidden = false;
-    count.textContent = chosen.size + ' seçili';
+    count.textContent = chosen.size + tx(' seçili');
     render();
   }
 
   function render() {
-    const query = search.value.trim().toLocaleLowerCase('tr');
-    const visible = items.filter((item) => `${item.name} ${item.detail ?? ''}`.toLocaleLowerCase('tr').includes(query));
+    const query = search.value.trim().toLocaleLowerCase(language);
+    const visible = items.filter((item) => `${item.name} ${item.detail ?? ''}`.toLocaleLowerCase(language).includes(query));
     list.replaceChildren(...visible.map((item) => {
       const control = el('input', { type: 'checkbox', checked: chosen.has(item.id), onchange: (event) => {
         if (event.target.checked) chosen.add(item.id);
         else chosen.delete(item.id);
-        count.textContent = `${chosen.size} seçili`;
+        count.textContent = `${chosen.size}${tx(" seçili")}`;
       } });
       return el('label', { class: 'check-row' }, control, el('span', {}, item.name,
         item.detail && el('small', { class: 'hint' }, item.detail)));
     }));
-    if (!visible.length) list.append(el('p', { class: 'hint' }, 'Eşleşen kayıt bulunamadı.'));
+    if (!visible.length) list.append(el('p', { class: 'hint' }, tx('Eşleşen kayıt bulunamadı.')));
   }
 
   mode.addEventListener('change', () => {
@@ -56,22 +57,22 @@ function recordPicker(label, items, preset = null) {
 }
 
 function selectionFields(summary, connectionIds = null) {
-  const connections = recordPicker('Bağlantılar', summary.connections, connectionIds);
-  const credentials = recordPicker('Kayıtlı kimlik bilgileri', summary.credentials);
-  const folders = select('Klasörler', [
-    ['all', `Tümü (${summary.folders})`], ['related', 'Seçili bağlantıların klasörleri'], ['none', 'Hiçbiri'],
+  const connections = recordPicker(tx('Bağlantılar'), summary.connections, connectionIds);
+  const credentials = recordPicker(tx('Kayıtlı kimlik bilgileri'), summary.credentials);
+  const folders = select(tx('Klasörler'), [
+    ['all', `${tx("Tümü (")}${summary.folders})`], ['related', tx('Seçili bağlantıların klasörleri')], ['none', tx('Hiçbiri')],
   ]);
   folders.disabled = !summary.folders;
   if (connectionIds?.length && summary.folders) folders.value = 'related';
-  const settings = checkbox('Uygulama ayarları, terminal komutları ve yer imleri', summary.settings);
-  const avatar = checkbox('Profil resmi', summary.avatar);
-  const passwords = checkbox('Kayıtlı parolalar, SSH özel anahtarları ve otomasyon sırları', summary.passwords);
+  const settings = checkbox(tx('Uygulama ayarları, terminal komutları ve yer imleri'), summary.settings);
+  const avatar = checkbox(tx('Profil resmi'), summary.avatar);
+  const passwords = checkbox(tx('Kayıtlı parolalar, SSH özel anahtarları ve otomasyon sırları'), summary.passwords);
   const secure = el('div', { class: 'transfer-secure' }, credentials.node,
     el('div', { class: 'transfer-checks' }, settings.node, avatar.node, passwords.node),
-    summary.credentials.length ? el('p', { class: 'hint' }, 'Bağlantıya atanmış paylaşılan kimlik bilgilerini kendi listesinden seçin.') : null);
+    summary.credentials.length ? el('p', { class: 'hint' }, tx('Bağlantıya atanmış paylaşılan kimlik bilgilerini kendi listesinden seçin.')) : null);
   return {
     node: el('div', { class: 'transfer-options' }, connections.node,
-      el('div', { class: 'transfer-choice' }, el('label', {}, 'Klasörler', folders)), secure),
+      el('div', { class: 'transfer-choice' }, el('label', {}, tx('Klasörler'), folders)), secure),
     setCsv: (csv) => { secure.hidden = csv; },
     value: () => ({ connections: connections.value(), credentials: credentials.value(), folders: folders.value,
       settings: settings.input.checked, avatar: avatar.input.checked, passwords: passwords.input.checked }),
@@ -98,18 +99,18 @@ export async function openTransferManager(app, options = {}) {
 
 function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode: initialMode = 'export', folderId = null, connectionIds = null }) {
   const settings = selectionFields(workspace, connectionIds);
-  const exportPassword = passwordField('Mevcut kasa şifresi');
-  const importPassword = passwordField('Dosyanın kasa şifresi');
-  const format = select('Dışa aktarım biçimi', [
-    ['rsmcfg', 'Şifreli çalışma alanı (.rsmcfg)'], ['csv', 'Bağlantı listesi (.csv)'], ['backup', 'Tam kasa yedeği (.rsmcfg)'],
+  const exportPassword = passwordField(tx('Mevcut kasa şifresi'));
+  const importPassword = passwordField(tx('Dosyanın kasa şifresi'));
+  const format = select(tx('Dışa aktarım biçimi'), [
+    ['rsmcfg', tx('Şifreli çalışma alanı (.rsmcfg)')], ['csv', tx('Bağlantı listesi (.csv)')], ['backup', tx('Tam kasa yedeği (.rsmcfg)')],
   ]);
   format.value = initialFormat;
   const formatHint = el('div', { class: 'hint' });
   const exportPane = el('div', { class: 'transfer-options' },
-    el('div', { class: 'transfer-choice' }, el('label', {}, 'Dosya biçimi', format)), formatHint, settings.node, exportPassword.node);
+    el('div', { class: 'transfer-choice' }, el('label', {}, tx('Dosya biçimi'), format)), formatHint, settings.node, exportPassword.node);
   const importPane = el('div', { class: 'transfer-options', hidden: true });
-  const target = select('Hedef klasör', [
-    ['', 'Tüm Bağlantılar (kök)'],
+  const target = select(tx('Hedef klasör'), [
+    ['', tx('Tüm Bağlantılar (kök)')],
     ...state.tree.folders.map((folder) => [folder.id, app.folderPath(folder.id)]),
   ]);
   target.value = state.tree.folders.some((folder) => folder.id === folderId) ? folderId : '';
@@ -122,20 +123,20 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
   let importSettings;
 
   const modes = [
-    el('button', { type: 'button', class: 'btn primary', 'aria-pressed': 'true', onclick: () => changeMode('export') }, icon('export'), 'Dışa aktarım'),
-    el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => changeMode('import') }, icon('upload'), 'İçe aktarım'),
+    el('button', { type: 'button', class: 'btn primary', 'aria-pressed': 'true', onclick: () => changeMode('export') }, icon('export'), tx('Dışa aktarım')),
+    el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => changeMode('import') }, icon('upload'), tx('İçe aktarım')),
   ];
-  const location = el('div', { class: 'transfer-location' }, el('div', {}, el('span', { class: 'hint' }, 'Yerel kasa dosyası'),
+  const location = el('div', { class: 'transfer-location' }, el('div', {}, el('span', { class: 'hint' }, tx('Yerel kasa dosyası')),
     el('code', { title: workspace.path }, workspace.path)),
-  el('button', { type: 'button', class: 'btn sm', onclick: () => run(() => invoke('locate')) }, icon('folder-open'), 'Konumu aç'));
+  el('button', { type: 'button', class: 'btn sm', onclick: () => run(() => invoke('locate')) }, icon('folder-open'), tx('Konumu aç')));
   const panel = openDialog({
-    title: 'Kasa aktarım aracı', icon: 'shield', width: 640,
-    body: el('div', { class: 'transfer-manager' }, location, el('div', { class: 'seg', 'aria-label': 'Aktarım yönü' }, modes), work, notice),
-    buttons: [{ label: 'Kapat' }, { id: 'apply', label: 'Dışa aktar…', primary: true, onClick: () => run(perform) }],
+    title: tx('Kasa aktarım aracı'), icon: 'shield', width: 640,
+    body: el('div', { class: 'transfer-manager' }, location, el('div', { class: 'seg', 'aria-label': tx('Aktarım yönü') }, modes), work, notice),
+    buttons: [{ label: tx('Kapat') }, { id: 'apply', label: tx('Dışa aktar…'), primary: true, onClick: () => run(perform) }],
     beforeClose: () => !busy,
     onClose: () => { managerOpen = false; if (file) void invoke('discard', { id: file.id }).catch(() => {}); },
   });
-  panel.el.setAttribute('aria-label', 'Kasa aktarım aracı');
+  panel.el.setAttribute('aria-label', tx('Kasa aktarım aracı'));
 
   format.addEventListener('change', updateFormat);
   updateFormat();
@@ -150,15 +151,15 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
     exportPassword.node.hidden = csv || backup;
     exportPassword.input.value = '';
     formatHint.textContent = {
-      rsmcfg: 'Seçtiğiniz veriler mevcut kasa şifrenizle açılabilen ayrı bir dosyaya kaydedilir.',
-      csv: 'Bağlantı adları, sunucu adresleri, klasörler ve açıklamalar açık metin olarak kaydedilir.',
-      backup: 'Kasa dosyanızın tamamı kopyalanır. Tam geri yüklemede bu yedeğin alındığı kasa şifresi kullanılır.',
+      rsmcfg: tx('Seçtiğiniz veriler mevcut kasa şifrenizle açılabilen ayrı bir dosyaya kaydedilir.'),
+      csv: tx('Bağlantı adları, sunucu adresleri, klasörler ve açıklamalar açık metin olarak kaydedilir.'),
+      backup: tx('Kasa dosyanızın tamamı kopyalanır. Tam geri yüklemede bu yedeğin alındığı kasa şifresi kullanılır.'),
     }[format.value];
   }
 
   function syncAction() {
-    panel.buttons.apply.textContent = mode === 'export' ? 'Dışa aktar…'
-      : !file ? 'Dosya seç…' : !preview ? 'Dosyayı doğrula' : 'İçe aktar';
+    panel.buttons.apply.textContent = mode === 'export' ? tx('Dışa aktar…')
+      : !file ? tx('Dosya seç…') : !preview ? tx('Dosyayı doğrula') : tx('İçe aktar');
   }
 
   function changeMode(next) {
@@ -203,8 +204,8 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
   function updateImport() {
     const label = file
       ? el('div', { class: 'transfer-file' }, el('strong', {}, file.name),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => run(browse) }, 'Dosyayı değiştir…'))
-      : el('p', { class: 'hint' }, '.rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.');
+        el('button', { type: 'button', class: 'btn sm', onclick: () => run(browse) }, tx('Dosyayı değiştir…')))
+      : el('p', { class: 'hint' }, tx('.rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.'));
     let options;
     if (file?.format === 'rsmcfg') {
       if (preview) {
@@ -213,13 +214,13 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
       } else options = importPassword.node;
     } else if (preview) {
       options = el('div', { class: 'transfer-options' },
-        el('p', { class: 'hint' }, `${preview.rows} aktarılabilir kayıt.` + (preview.skipped ? ' ' + preview.skipped + ' kayıt atlandı.' : '')),
-        el('div', { class: 'transfer-choice' }, el('label', {}, 'Hedef klasör'), target),
+        el('p', { class: 'hint' }, `${preview.rows}${tx(" aktarılabilir kayıt.")}` + (preview.skipped ? ' ' + preview.skipped + tx(' kayıt atlandı.') : '')),
+        el('div', { class: 'transfer-choice' }, el('label', {}, tx('Hedef klasör')), target),
       );
     }
     importPane.replaceChildren(label,
-      el('p', { class: 'hint' }, 'Seçili kayıtlar kasaya eklenir. Mevcut kayıtlar korunur ve değişikliklerden önce şifreli yedek alınır.'),
-      ...(options ? [options] : []), el('button', { type: 'button', class: 'linkbtn', onclick: () => run(restore) }, 'Tam kasayı geri yükle…'));
+      el('p', { class: 'hint' }, tx('Seçili kayıtlar kasaya eklenir. Mevcut kayıtlar korunur ve değişikliklerden önce şifreli yedek alınır.')),
+      ...(options ? [options] : []), el('button', { type: 'button', class: 'linkbtn', onclick: () => run(restore) }, tx('Tam kasayı geri yükle…')));
     syncAction();
   }
 
@@ -244,7 +245,7 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
   async function perform() {
     if (mode === 'export') {
       const password = exportPassword.input.value;
-      if (format.value === 'rsmcfg' && !password) throw new Error('Mevcut kasa şifresini girin.');
+      if (format.value === 'rsmcfg' && !password) throw new Error(tx('Mevcut kasa şifresini girin.'));
       exportPassword.input.value = '';
       const saved = await invoke('export', { format: format.value, selection: settings.value(), password });
       if (saved) notice.textContent = `${saved.name} kaydedildi.`;
@@ -255,17 +256,17 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
       const result = await invoke('import', { id: file.id, selection });
       panel.close(true);
       await app.reloadAfterTransfer(result.settings);
-      if (!result.backup) { toast('Aktarılacak yeni veri bulunamadı.', 'info'); return; }
-      const count = `${result.connections_created} bağlantı, ${result.folders_created} klasör, ${result.credentials_created ?? 0} kimlik bilgisi eklendi.`;
+      if (!result.backup) { toast(tx('Aktarılacak yeni veri bulunamadı.'), 'info'); return; }
+      const count = `${result.connections_created}${tx(" bağlantı, ")}${result.folders_created}${tx(" klasör, ")}${result.credentials_created ?? 0}${tx(" kimlik bilgisi eklendi.")}`;
       const corrected = (result.folders_corrected ?? 0) + (result.connections_corrected ?? 0);
-      toast(count + (corrected ? ' ' + corrected + ' kayıt adı düzeltildi.' : '')
-        + ` ${result.duplicates} mevcut kayıt korundu. Kasa yedeklendi.`, 'ok', 6500);
+      toast(count + (corrected ? ' ' + corrected + tx(' kayıt adı düzeltildi.') : '')
+        + ` ${result.duplicates}${tx(" mevcut kayıt korundu. Kasa yedeklendi.")}`, 'ok', 6500);
     }
   }
 
   async function restore() {
-    if (!await confirmDialog('Kasa kilitlenir ve açık oturumlar kapatılır. Seçilen dosya doğrulanırsa mevcut kasa yedeklenir.',
-      { title: 'Tam kasayı geri yükle', okLabel: 'Kasayı kilitle ve dosya seç' })) return;
+    if (!await confirmDialog(tx('Kasa kilitlenir ve açık oturumlar kapatılır. Seçilen dosya doğrulanırsa mevcut kasa yedeklenir.'),
+      { title: tx('Tam kasayı geri yükle'), okLabel: tx('Kasayı kilitle ve dosya seç') })) return;
     await app.lock();
     await app.chooseConfig();
   }

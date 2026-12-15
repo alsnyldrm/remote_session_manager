@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { selectShell, rekeyShell, mergeShell } from './shell/transfer.mjs';
 import { requireValue } from './errors.mjs';
 import { emptySpace, rekeyRecord } from './workspace.mjs';
@@ -12,14 +13,14 @@ export function transferFileFormat(file) {
   const extension = path.extname(filename);
   if (['.rsmcfg', '.csv', '.xts', '.xsh'].includes(extension)) return extension.slice(1);
   if (['config', 'ssh_config'].includes(filename) || ['.conf', '.txt'].includes(extension)) return 'ssh_config';
-  requireValue(false, 'Bir .rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.');
+  requireValue(false, tx('Bir .rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.'));
 }
 
 export function readConnectionFile(bytes, format, filename) {
   if (format === 'csv') return readCsv(bytes);
   const content = format === 'xts' ? bytes.toString('base64') : decode(bytes);
   const entries = sessionEntries({ content, format, filename });
-  requireValue(entries.some((entry) => entry.connection), 'Dosyada aktarılabilir bağlantı bulunamadı.');
+  requireValue(entries.some((entry) => entry.connection), tx('Dosyada aktarılabilir bağlantı bulunamadı.'));
   return { entries, skipped: 0 };
 }
 
@@ -59,15 +60,15 @@ export function describeWorkspace(source) {
 function selectRows(rows, selection) {
   if (selection === 'all') return rows;
   requireValue(Array.isArray(selection) && selection.length <= rows.length
-    && selection.every((id) => typeof id === 'string' && id.length <= 64), 'Aktarım seçimi geçersiz.');
+    && selection.every((id) => typeof id === 'string' && id.length <= 64), tx('Aktarım seçimi geçersiz.'));
   const ids = new Set(selection);
   const chosen = rows.filter((row) => ids.has(row.id));
-  requireValue(chosen.length === ids.size, 'Seçili kayıtlar değişti. Aktarım aracını yeniden açın.', 409);
+  requireValue(chosen.length === ids.size, tx('Seçili kayıtlar değişti. Aktarım aracını yeniden açın.'), 409);
   return chosen;
 }
 
 export function selectWorkspace(source, selection, csv = false) {
-  requireValue(selection && ['all', 'related', 'none'].includes(selection.folders), 'Klasör seçimi geçersiz.');
+  requireValue(selection && ['all', 'related', 'none'].includes(selection.folders), tx('Klasör seçimi geçersiz.'));
   const space = source.doc.space;
   const connections = selectRows(space.connections, selection.connections);
   const credentials = csv ? [] : selectRows(space.credentials, selection.credentials);
@@ -87,7 +88,7 @@ export function selectWorkspace(source, selection, csv = false) {
   const available = contentOf(source);
   const settings = !csv && selection.settings === true && available.settings;
   const avatar = !csv && selection.avatar === true && available.avatar;
-  requireValue(connections.length || credentials.length || folders.length || settings || avatar, 'Aktarım için en az bir öğe seçin.');
+  requireValue(connections.length || credentials.length || folders.length || settings || avatar, tx('Aktarım için en az bir öğe seçin.'));
   const prefs = settings ? structuredClone(source.doc.profile.prefs) : {};
   if (Array.isArray(prefs.tree_expanded)) {
     prefs.tree_expanded = prefs.tree_expanded.filter((id) => folderIds.has(id) || id === '__fav' || id === '__rootc');
@@ -143,7 +144,7 @@ export function mergeWorkspace(target, source, selected) {
   for (const name of groups) {
     for (const row of selected.doc.space[name]) {
       const owner = owners.get(row.id);
-      requireValue(!owner || owner === name, 'Dosyadaki kayıt kimliği mevcut kasa ile çakışıyor.', 409);
+      requireValue(!owner || owner === name, tx('Dosyadaki kayıt kimliği mevcut kasa ile çakışıyor.'), 409);
       if (owner) { result.duplicates++; continue; }
       doc.space[name].push(name === 'folders' ? row : rekeyRecord(row, source, { doc, key: target.key }, selected.passwords));
       result[name + '_created']++;

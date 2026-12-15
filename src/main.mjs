@@ -1,3 +1,5 @@
+import { languageFile } from './desktop-language.mjs';
+import { tx, localizedPage, setLanguage } from '../renderer/static/js/language.js';
 import { TerminalSessions } from './shell/sessions.mjs';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
@@ -6,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FileStore } from './store.mjs';
+import { FileStore, atomicWrite } from './store.mjs';
 import { LocalService } from './service.mjs';
 import { clearInterruptedRecordings, deleteRecording, playback } from './recordings.mjs';
 import { localEndpoints, viewPeer } from './peer.mjs';
@@ -32,7 +34,6 @@ const CSP = [
   "frame-ancestors 'none'", "frame-src 'none'",
 ].join('; ');
 
-app.setName('Remote Session Manager');
 app.setAppUserModelId('app.remotesessionmanager.desktop');
 protocol.registerSchemesAsPrivileged([{ scheme: 'rsm', privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: false, codeCache: false,
@@ -76,7 +77,7 @@ async function asset(request) {
   if (!type) return new Response(null, { status: 404 });
   try {
     const bytes = await readFile(path.join(ROOT, relative));
-    return new Response(bytes, { headers: {
+    return new Response(page ? localizedPage(bytes.toString()) : bytes, { headers: {
       'Content-Type': type, 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
     } });
@@ -104,18 +105,18 @@ function checkSender(event) {
 function handle(channel, action) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
-      requireValue(checkSender(event), 'Bu pencere yerel işlemlere erişemez.', 403);
+      requireValue(checkSender(event), tx('Bu pencere yerel işlemlere erişemez.'), 403);
       const result = await action(...args);
       return { ok: true, result };
     } catch (error) {
       if (error instanceof UserError) return { ok: false, status: error.status, message: error.message };
-      return { ok: false, status: 500, message: 'Yerel işlem tamamlanamadı. Veri dosyalarını veya ayarları kontrol edin.' };
+      return { ok: false, status: 500, message: tx('Yerel işlem tamamlanamadı. Veri dosyalarını veya ayarları kontrol edin.') };
     }
   });
 }
 
 function object(input) {
-  requireValue(input && typeof input === 'object' && !Array.isArray(input), 'İşlem geçersiz.');
+  requireValue(input && typeof input === 'object' && !Array.isArray(input), tx('İşlem geçersiz.'));
   return input;
 }
 
@@ -129,20 +130,28 @@ function registerHandlers() {
     }
     return result;
   });
+  handle('rsm:language', async (code, applyNow) => {
+    const token = service.acquire();
+    requireValue(code === 'en' || code === 'tr', tx('İşlem geçersiz.'));
+    await atomicWrite(languageFile, code, () => requireValue(service.same(token), tx('Kasa kilitlendi.'), 423));
+    const reload = applyNow === true && !rdp.connectedCount && !terminals.connectedCount && !viewing && !player;
+    if (reload) setLanguage(code);
+    return reload;
+  });
   handle('rsm:window', (action) => {
     if (action === 'fullscreen') {
       service.acquire();
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
-    } else requireValue(action === 'state', 'Pencere işlemi geçersiz.');
+    } else requireValue(action === 'state', tx('Pencere işlemi geçersiz.'));
     return { fullscreen: mainWindow.isFullScreen() };
   });
   handle('rsm:update', () => {
     service.acquire();
     return checkForUpdates(true);
   });
-  handle('rsm:clipboard',async()=>{const token=service.acquire();const value=await clipboard.readText();service.tick();requireValue(service.same(token),'Kasa kilitlendi.',423);requireValue(value.length<=2*1024*1024,'Pano metni en fazla 2 MiB olabilir.');return value;});
+  handle('rsm:clipboard',async()=>{const token=service.acquire();const value=await clipboard.readText();service.tick();requireValue(service.same(token),tx('Kasa kilitlendi.'),423);requireValue(value.length<=2*1024*1024,tx('Pano metni en fazla 2 MiB olabilir.'));return value;});
   handle('rsm:terminal', (action, body={}) => terminals.command(action,object(body)));
-  handle('rsm:external', async (url) => { service.acquire();requireValue(typeof url==='string'&&url.length<=4096,'Adres geçersiz.');let parsed;try{parsed=new URL(url);}catch{throw new UserError(400,'Adres geçersiz.');}requireValue(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password,'Yalnız HTTP veya HTTPS bağlantıları açılabilir.');await shell.openExternal(parsed.href);return true;});
+  handle('rsm:external', async (url) => { service.acquire();requireValue(typeof url==='string'&&url.length<=4096,tx('Adres geçersiz.'));let parsed;try{parsed=new URL(url);}catch{throw new UserError(400,tx('Adres geçersiz.'));}requireValue(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password,tx('Yalnız HTTP veya HTTPS bağlantıları açılabilir.'));await shell.openExternal(parsed.href);return true;});
   handle('rsm:rdp', (action, body) => rdp.command(action, object(body)));
   ipcMain.on('rsm:rdp-pointer', (event, body) => {
     if (!checkSender(event)) return;
@@ -170,22 +179,22 @@ async function runUpdateCheck(manual) {
     service.tick();
     const token = service.status().unlocked ? service.acquire() : null;
     const guard = () => {
-      requireValue(!closing && !mainWindow.isDestroyed(), 'Uygulama kapanıyor.', 409);
+      requireValue(!closing && !mainWindow.isDestroyed(), tx('Uygulama kapanıyor.'), 409);
       if (token) {
         service.tick();
-        requireValue(service.same(token), 'Kasa kilitlendi.', 423);
+        requireValue(service.same(token), tx('Kasa kilitlendi.'), 423);
       }
     };
     const result = await updates.check(guard, token?.key);
     updateNeedsUnlock = result.state === 'locked';
     if (result.state !== 'available' || !result.installable) return result;
-    const notes = result.changes.map((line) => '• ' + line).join('\n');
+    const notes = result.changes.map((line) => '• ' + tx(line)).join('\n');
     const { response } = await dialog.showMessageBox(mainWindow, {
-      title: 'Yazılım Güncellemesi',
+      title: tx('Yazılım Güncellemesi'),
       type: 'question',
-      message: `${result.version} sürümü hazır. Güncellensin mi?`,
-      detail: [notes, 'Kurulum sırasında uygulama ve açık oturumlar kapanacak.'].filter(Boolean).join('\n\n'),
-      buttons: ['Daha sonra', 'Güncelle'],
+      message: `${result.version}${tx(" sürümü hazır. Güncellensin mi?")}`,
+      detail: [notes, tx('Kurulum sırasında uygulama ve açık oturumlar kapanacak.')].filter(Boolean).join('\n\n'),
+      buttons: [tx('Daha sonra'), tx('Güncelle')],
       defaultId: 0, cancelId: 0, noLink: true,
     });
     if (response !== 1) {
@@ -212,8 +221,8 @@ async function runUpdateCheck(manual) {
     if (approved && !closing && !mainWindow.isDestroyed()) {
       void service.store.audit('update.check_failed');
       void dialog.showMessageBox(mainWindow, {
-        type: 'error', title: 'Yazılım Güncellemesi',
-        message: error instanceof UserError ? error.message : 'Güncelleme kurulamadı.',
+        type: 'error', title: tx('Yazılım Güncellemesi'),
+        message: error instanceof UserError ? error.message : tx('Güncelleme kurulamadı.'),
       }).catch(() => {});
     }
     return { state: 'handled' };
@@ -228,19 +237,19 @@ async function transfer(action, body) {
   const token = service.acquire();
   if (action === 'info') return service.transferInfo(token);
   if (action === 'locate') { shell.showItemInFolder(service.store.workspace); return null; }
-  requireValue(!transferBusy, 'Başka bir aktarım işlemi sürüyor.', 409);
+  requireValue(!transferBusy, tx('Başka bir aktarım işlemi sürüyor.'), 409);
   transferBusy = true;
   const filters = [
-    { name: 'Şifreli Remote Session Manager kasası', extensions: ['rsmcfg'] },
-    { name: 'Bağlantı listesi', extensions: ['csv'] },
+    { name: tx('Şifreli Remote Session Manager kasası'), extensions: ['rsmcfg'] },
+    { name: tx('Bağlantı listesi'), extensions: ['csv'] },
   ];
   try {
     if (action === 'browse') {
       const result = await dialog.showOpenDialog(mainWindow, {
-        title: 'Aktarım dosyasını seç',
+        title: tx('Aktarım dosyasını seç'),
         filters: [
-          { name: 'Çalışma alanı ve bağlantı dosyaları', extensions: ['rsmcfg', 'csv', 'xts', 'xsh', 'conf', 'txt'] },
-          { name: 'Tüm dosyalar', extensions: ['*'] },
+          { name: tx('Çalışma alanı ve bağlantı dosyaları'), extensions: ['rsmcfg', 'csv', 'xts', 'xsh', 'conf', 'txt'] },
+          { name: tx('Tüm dosyalar'), extensions: ['*'] },
         ],
         properties: ['openFile'],
       });
@@ -251,25 +260,25 @@ async function transfer(action, body) {
     if (action === 'import') return await service.applyTransfer(token, body.id, body.selection);
     if (action === 'export') {
       const { format } = body;
-      requireValue(['rsmcfg', 'csv', 'backup'].includes(format), 'Dışa aktarım biçimi geçersiz.');
+      requireValue(['rsmcfg', 'csv', 'backup'].includes(format), tx('Dışa aktarım biçimi geçersiz.'));
       const csv = format === 'csv';
       const extension = csv ? 'csv' : 'rsmcfg';
       const names = { csv: 'rsm-baglantilar', rsmcfg: 'rsm-aktarim', backup: 'rsm-tam-kasa-yedegi' };
       const result = await dialog.showSaveDialog(mainWindow, {
-        title: 'Aktarım dosyasını kaydet', defaultPath: names[format] + '.' + extension, filters: [filters[csv ? 1 : 0]],
+        title: tx('Aktarım dosyasını kaydet'), defaultPath: names[format] + '.' + extension, filters: [filters[csv ? 1 : 0]],
         properties: ['showOverwriteConfirmation'],
       });
       if (result.canceled) return null;
-      requireValue(path.extname(result.filePath).toLowerCase() === '.' + extension, 'Dosya uzantısı .' + extension + ' olmalı.');
+      requireValue(path.extname(result.filePath).toLowerCase() === '.' + extension, tx('Dosya uzantısı .') + extension + tx(' olmalı.'));
       return await service.exportTransfer(token, result.filePath, format, body);
     }
-    throw new UserError(404, 'Aktarım işlemi bulunamadı.');
+    throw new UserError(404, tx('Aktarım işlemi bulunamadı.'));
   } finally { transferBusy = false; }
 }
 
 function normalizePhoto(bytes) {
   const image = nativeImage.createFromBuffer(validatePhoto(bytes));
-  requireValue(!image.isEmpty(), 'Geçerli bir PNG veya JPEG resmi seçin.');
+  requireValue(!image.isEmpty(), tx('Geçerli bir PNG veya JPEG resmi seçin.'));
   const { width, height } = image.getSize();
   const photo = Math.max(width, height) > 256 ? image.resize(width >= height ? { width: 256 } : { height: 256 }) : image;
   return photo.toPNG().toString('base64');
@@ -283,12 +292,12 @@ async function updatePhoto(action) {
     const bytes = await readPhoto(path.join(ROOT, 'static', 'img', 'avatar-' + preset[1] + '.jpg'));
     return { avatar: await service.setAvatar(token, normalizePhoto(bytes)) };
   }
-  requireValue(action === 'choose' && !photoDialog, 'Profil resmi seçimi zaten açık veya geçersiz.', 409);
+  requireValue(action === 'choose' && !photoDialog, tx('Profil resmi seçimi zaten açık veya geçersiz.'), 409);
   photoDialog = true;
   try {
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Profil resmi seç', properties: ['openFile'],
-      filters: [{ name: 'Resimler', extensions: ['png', 'jpg', 'jpeg'] }],
+      title: tx('Profil resmi seç'), properties: ['openFile'],
+      filters: [{ name: tx('Resimler'), extensions: ['png', 'jpg', 'jpeg'] }],
     });
     if (result.canceled) return null;
     service.guardTransfer(token);
@@ -301,33 +310,33 @@ async function media(action, body) {
   const token = service.acquire();
   if (action === 'endpoints') return { addresses: localEndpoints() };
   if (action === 'view-open') {
-    requireValue(!startingView && !viewing, 'Zaten bir izleme oturumu açık.', 409);
+    requireValue(!startingView && !viewing, tx('Zaten bir izleme oturumu açık.'), 409);
     startingView = true;
     try {
       const peer = await viewPeer(body.code, {
         frame: (jpeg) => { if (service.same(token)) publish('rsm:media-event', { type: 'viewer-frame', jpeg: new Uint8Array(jpeg) }); },
         end: () => { viewing = null; publish('rsm:media-event', { type: 'viewer-end' }); },
       });
-      if (!service.same(token)) { peer.close(); throw new UserError(423, 'Kasa kilitlendi.'); }
+      if (!service.same(token)) { peer.close(); throw new UserError(423, tx('Kasa kilitlendi.')); }
       viewing = peer;
       return { ok: true };
     } finally { startingView = false; }
   }
   if (action === 'view-close') { viewing?.close(); viewing = null; return { ok: true }; }
   if (action === 'play-open') {
-    requireValue(service.doc.space.recordings.some((item) => item.id === body.id), 'Oturum kaydı bulunamadı.', 404);
-    requireValue(!player, 'Açık kayıt oynatımını kapatın.', 409);
+    requireValue(service.doc.space.recordings.some((item) => item.id === body.id), tx('Oturum kaydı bulunamadı.'), 404);
+    requireValue(!player, tx('Açık kayıt oynatımını kapatın.'), 409);
     const reader = await playback(runtimeDirectory, token.id, body.id, token.key);
-    if (!service.same(token) || player) { await reader.close(); throw new UserError(409, 'Oturum kaydı artık açılamıyor.'); }
+    if (!service.same(token) || player) { await reader.close(); throw new UserError(409, tx('Oturum kaydı artık açılamıyor.')); }
     player = reader;
     return { ok: true };
   }
   if (action === 'play-next') {
-    requireValue(player, 'Kayıt oynatımı sona erdi.', 404);
+    requireValue(player, tx('Kayıt oynatımı sona erdi.'), 404);
     const reader = player;
     try {
       const frame = await reader.next();
-      requireValue(service.same(token) && reader === player, 'Kayıt oynatımı kapatıldı.', 423);
+      requireValue(service.same(token) && reader === player, tx('Kayıt oynatımı kapatıldı.'), 423);
       if (frame.ended) player = null;
       return frame.ended ? frame : { wait: frame.wait, jpeg: new Uint8Array(frame.jpeg) };
     } catch (error) {
@@ -342,11 +351,11 @@ async function media(action, body) {
     return { ok: true };
   }
   if (action === 'record-delete') {
-    requireValue(body.confirm === true && typeof body.id === 'string', 'Silme onayı gerekir.');
+    requireValue(body.confirm === true && typeof body.id === 'string', tx('Silme onayı gerekir.'));
     if (player?.id === body.id) { const reader = player; player = null; await reader.close(); }
     return service.removeRecording(body.id);
   }
-  throw new UserError(404, 'Oturum içeriği işlemi bulunamadı.');
+  throw new UserError(404, tx('Oturum içeriği işlemi bulunamadı.'));
 }
 
 async function openWindow() {
@@ -378,11 +387,11 @@ async function openWindow() {
   const logsDirectory = service.store.logsDirectory;
   terminals = new TerminalSessions(service, {send:event=>publish('rsm:terminal-event',event),
     logDirectoryFile: path.join(app.getPath('userData'), 'terminal-log-directory.json'), dialogs:{
-    open:async(title,extensions)=>{const r=await dialog.showOpenDialog(mainWindow,{title,filters:[{name:'Şifreli terminal kaydı',extensions}],properties:['openFile']});return r.canceled?null:r.filePaths[0];},
-    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'Terminal günlükleri için klasör seç',defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
-    openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:'SFTP ile yüklenecek dosyaları seç',properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
-    save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:'Dosyayı kaydet',defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:'Şifreli terminal kaydı',extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
-    confirm:async(message)=>(await dialog.showMessageBox(mainWindow,{type:'question',message,buttons:['İptal','Üzerine yaz'],defaultId:0,cancelId:0,noLink:true})).response===1,
+    open:async(title,extensions)=>{const r=await dialog.showOpenDialog(mainWindow,{title,filters:[{name:tx('Şifreli terminal kaydı'),extensions}],properties:['openFile']});return r.canceled?null:r.filePaths[0];},
+    directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:tx('Terminal günlükleri için klasör seç'),defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
+    openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:tx('SFTP ile yüklenecek dosyaları seç'),properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
+    save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:tx('Dosyayı kaydet'),defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:tx('Şifreli terminal kaydı'),extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
+    confirm:async(message)=>(await dialog.showMessageBox(mainWindow,{type:'question',message,buttons:[tx('İptal'),tx('Üzerine yaz')],defaultId:0,cancelId:0,noLink:true})).response===1,
   }});
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => { if (!navigation(typeof url === 'string' ? url : url?.url ?? event.url)) event.preventDefault(); });
@@ -422,8 +431,8 @@ async function requestExit() {
     const live = (rdp?.connectedCount ?? 0)+(terminals?.connectedCount ?? 0);
     if (live && service.profile?.prefs.confirm_close !== false && mainWindow && !mainWindow.isDestroyed()) {
       const { response } = await dialog.showMessageBox(mainWindow, {
-        type: 'question', message: String(live) + ' açık oturum kapatılacak.',
-        buttons: ['İptal', 'Çıkış yap'], defaultId: 0, cancelId: 0, noLink: true,
+        type: 'question', message: String(live) + tx(' açık oturum kapatılacak.'),
+        buttons: [tx('İptal'), tx('Çıkış yap')], defaultId: 0, cancelId: 0, noLink: true,
       });
       if (response !== 1) return;
     }
@@ -449,7 +458,7 @@ async function shutdown() {
 }
 
 async function start() {
-  requireValue(!app.isPackaged || (process.platform === 'win32' && process.arch === 'x64'), 'Bu paket Windows x64 için hazırlanmıştır.');
+  requireValue(!app.isPackaged || (process.platform === 'win32' && process.arch === 'x64'), tx('Bu paket Windows x64 için hazırlanmıştır.'));
   const directory = path.join(app.getPath('documents'), 'Remote Session Manager');
   const files = await FileStore.initialize(directory, path.join(app.getPath('userData'), 'secure'));
   runtimeDirectory = files.recordingsDirectory;
@@ -466,7 +475,7 @@ async function start() {
         child.unref();
       } catch {
         closing = false;
-        throw new UserError(500, 'Windows kurulum dosyasını başlatamadı.');
+        throw new UserError(500, tx('Windows kurulum dosyasını başlatamadı.'));
       }
     } : null, {
       managedToken: updateReadToken,
@@ -521,7 +530,7 @@ else {
     try { await start(); }
     catch (error) {
       dialog.showErrorBox('Remote Session Manager', error instanceof UserError ? error.message
-        : 'Çalışma alanı başlatılamadı. Uygulamanın yerel veri klasörüne erişimi gerekli.');
+        : tx('Çalışma alanı başlatılamadı. Uygulamanın yerel veri klasörüne erişimi gerekli.'));
       clearInterval(vaultClock);
       clearInterval(updateClock);
       service?.lock('exit', false);

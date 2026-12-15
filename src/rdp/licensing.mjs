@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { constants, createHash, createPublicKey, publicEncrypt, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
 import { Rc4 } from './credssp.mjs';
 import { Reader, RdpError, bytes, concat, le16, le32, packetCheck } from './wire.mjs';
@@ -49,7 +50,7 @@ function rsaLittleEndian(key, secret) {
   const { modulusLength = 0, publicExponent } = key.asymmetricKeyDetails ?? {};
   const size = Math.ceil(modulusLength / 8);
   packetCheck(key.asymmetricKeyType === 'rsa' && Number.isInteger(size) && size >= 64 && size <= 512,
-    'Sunucunun RDP lisans anahtarı desteklenmiyor.');
+    tx('Sunucunun RDP lisans anahtarı desteklenmiyor.'));
   const input = Buffer.alloc(size);
   Buffer.from(secret).reverse().copy(input, size - secret.length);
   try {
@@ -107,7 +108,7 @@ export class Licensing {
   }
 
   crypt(value) {
-    packetCheck(this.key, 'RDP lisans iletileri beklenen sırada gelmedi.');
+    packetCheck(this.key, tx('RDP lisans iletileri beklenen sırada gelmedi.'));
     const cipher = new Rc4(this.key);
     const output = cipher.transform(value);
     cipher.clear();
@@ -122,7 +123,7 @@ export class Licensing {
   challenge(reader) {
     reader.u32();
     const challenge = this.crypt(readBlob(reader));
-    packetCheck(timingSafeEqual(this.mac(challenge), reader.take(16)) && reader.left === 0, 'RDP lisans doğrulaması başarısız.');
+    packetCheck(timingSafeEqual(this.mac(challenge), reader.take(16)) && reader.left === 0, tx('RDP lisans doğrulaması başarısız.'));
     const answer = concat(le16(0x0100, 3, challenge.length), challenge);
     this.pdu(0x15, concat(blob(9, this.crypt(answer)), blob(9, this.crypt(this.hardware)), this.mac(concat(answer, this.hardware))));
   }
@@ -139,15 +140,15 @@ export class Licensing {
       const code = reader.u32();
       const transition = reader.u32();
       readBlob(reader);
-      if (code !== 7 || transition !== 2) throw new RdpError('RDP sunucusunun lisans denetimi başarısız.', code);
+      if (code !== 7 || transition !== 2) throw new RdpError(tx('RDP sunucusunun lisans denetimi başarısız.'), code);
       this.complete = true;
     } else if (type === 1) this.newRequest(reader);
     else if (type === 2) this.challenge(reader);
     else if (type === 3 || type === 4) {
       const issued = this.crypt(readBlob(reader));
-      packetCheck(timingSafeEqual(this.mac(issued), reader.take(16)) && reader.left === 0, 'RDP lisansı doğrulanamadı.');
+      packetCheck(timingSafeEqual(this.mac(issued), reader.take(16)) && reader.left === 0, tx('RDP lisansı doğrulanamadı.'));
       this.complete = true;
-    } else throw new RdpError('Sunucu tanınmayan bir RDP lisans iletisi gönderdi.');
+    } else throw new RdpError(tx('Sunucu tanınmayan bir RDP lisans iletisi gönderdi.'));
     if (this.complete) this.clear();
   }
 

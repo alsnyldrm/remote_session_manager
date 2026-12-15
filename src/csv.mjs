@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { parse } from 'csv-parse/sync';
 import { UserError, requireValue } from './errors.mjs';
 
@@ -10,24 +11,24 @@ const RDP = new Set(['rdp (microsoft uzak masaüstü)', 'rdp', 'rdpconfigured', 
 function folderPath(source) {
   const names = source.split(/[\\/]/).map((name) => name.trim()).filter(Boolean);
   requireValue(names.length <= 30 && names.every((name) => name.length <= 200),
-    'Klasör yolu en fazla 30 seviye, klasör adı en fazla 200 karakter olabilir.');
+    tx('Klasör yolu en fazla 30 seviye, klasör adı en fazla 200 karakter olabilir.'));
   return names;
 }
 
 export function readCsv(raw) {
-  requireValue(raw instanceof Uint8Array && raw.byteLength <= MAX_CSV_BYTES, 'CSV dosyası en fazla 5 MB olabilir.');
+  requireValue(raw instanceof Uint8Array && raw.byteLength <= MAX_CSV_BYTES, tx('CSV dosyası en fazla 5 MB olabilir.'));
   const encoding = raw[0] === 0xff && raw[1] === 0xfe ? 'utf-16le'
     : raw[0] === 0xfe && raw[1] === 0xff ? 'utf-16be' : 'utf-8';
   let text;
   let legacyEncoding = false;
-  const encodingError = 'CSV dosyası UTF-8 veya UTF-16 kodlamasında olmalıdır.';
+  const encodingError = tx('CSV dosyası UTF-8 veya UTF-16 kodlamasında olmalıdır.');
   try { text = new TextDecoder(encoding, { fatal: true }).decode(raw); }
   catch {
     requireValue(encoding === 'utf-8', encodingError);
     text = new TextDecoder('windows-1254').decode(raw);
     legacyEncoding = true;
   }
-  requireValue(!text.includes('\0'), 'Geçersiz CSV dosyası.');
+  requireValue(!text.includes('\0'), tx('Geçersiz CSV dosyası.'));
   const firstLine = text.split(/\r?\n/, 1)[0];
   let headers;
   let delimiter;
@@ -48,16 +49,16 @@ export function readCsv(raw) {
     }
   }
   requireValue(headers && new Set(headers).size === headers.length,
-    'CSV başlıkları tanınmadı. Bağlantı listesi biçiminde bir CSV seçin.');
+    tx('CSV başlıkları tanınmadı. Bağlantı listesi biçiminde bir CSV seçin.'));
   requireValue(!legacyEncoding || format === 'generic', encodingError);
   let records;
   try { records = parse(text, { delimiter, columns: () => headers, bom: true, info: true,
     skip_empty_lines: true, relax_column_count: format === 'generic' }); }
   catch (error) {
-    const at = Number.isSafeInteger(error.lines) ? 'Satır ' + error.lines + ': ' : '';
-    throw new UserError(400, at + 'CSV biçimi geçersiz; ayırıcıları ve tırnakları kontrol edin.');
+    const at = Number.isSafeInteger(error.lines) ? tx('Satır ') + error.lines + ': ' : '';
+    throw new UserError(400, at + tx('CSV biçimi geçersiz; ayırıcıları ve tırnakları kontrol edin.'));
   }
-  requireValue(records.length <= MAX_ROWS, 'CSV dosyası en fazla 5000 kayıt içerebilir.');
+  requireValue(records.length <= MAX_ROWS, tx('CSV dosyası en fazla 5000 kayıt içerebilir.'));
   const entries = [];
   let skipped = 0;
   for (const { record: row, info } of records) {
@@ -88,7 +89,7 @@ export function readCsv(raw) {
     const protocol=kind==='ssh'||kind==='ssh2'?'ssh':kind==='serial'?'serial':'rdp';
     const consoleMode = (row.OpenInConsole ?? '').trim().toLowerCase();
     requireValue(['', 'hayır', 'no', 'false', '0', 'evet', 'yes', 'true', '1'].includes(consoleMode),
-      'Satır ' + info.lines + ': konsol seçeneği geçersiz.');
+      tx('Satır ') + info.lines + tx(': konsol seçeneği geçersiz.'));
     entries.push({
       path, line: info.lines,
       connection: {
@@ -106,17 +107,17 @@ export function readCsv(raw) {
       },
     });
   }
-  requireValue(entries.length, 'Dosyada aktarılabilir bağlantı veya klasör yok.');
+  requireValue(entries.length, tx('Dosyada aktarılabilir bağlantı veya klasör yok.'));
   return { entries, skipped };
 }
 
 export function writeCsv(space, location) {
-  requireValue(space.folders.length + space.connections.length <= MAX_ROWS, 'CSV dosyası en fazla 5000 kayıt içerebilir.');
+  requireValue(space.folders.length + space.connections.length <= MAX_ROWS, tx('CSV dosyası en fazla 5000 kayıt içerebilir.'));
   const rows = [['ConnectionType', 'Name', 'Group', 'Host', 'Port', 'Description', 'OpenInConsole', 'Güvenlik', 'RSMText']];
   for (const folder of space.folders) {
     const group = location(folder.id);
     requireValue(!/[\\/]/.test(folder.name) && group.split('\\').length <= 30,
-      'CSV, en fazla 30 klasör seviyesi ve ayırıcı içermeyen klasör adları taşıyabilir. Bu klasörler için .rsmcfg seçin.');
+      tx('CSV, en fazla 30 klasör seviyesi ve ayırıcı içermeyen klasör adları taşıyabilir. Bu klasörler için .rsmcfg seçin.'));
     rows.push(['Folder', folder.name, group, '', '', '', '', '', 'guarded-v1']);
   }
   for (const row of space.connections) {
@@ -129,6 +130,6 @@ export function writeCsv(space, location) {
     return '"' + cell.replaceAll('"', '""') + '"';
   }).join(';')).join('\r\n');
   const bytes = Buffer.from('\uFEFF' + csv, 'utf8');
-  requireValue(bytes.length <= MAX_CSV_BYTES, 'CSV dosyası en fazla 5 MB olabilir.');
+  requireValue(bytes.length <= MAX_CSV_BYTES, tx('CSV dosyası en fazla 5 MB olabilir.'));
   return bytes;
 }

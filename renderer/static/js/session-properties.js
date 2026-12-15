@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 // SSH oturumu ve klasör özellikleri.
 import { state, get, post, put } from './api.js';
 import { el, icon, openDialog, formDialog, confirmDialog, toast, fmtDate, pickFile } from './ui.js';
@@ -6,17 +7,17 @@ import { credentialManager, credentialsFor } from './credentials.js';
 import { sshKeySelect } from './ssh-keys.js';
 import { folderOptions } from './connection-dialog.js';
 
-const AUTH = { password: 'Parola', publickey: 'SSH anahtarı', keyboard: 'Klavye etkileşimli', ask: 'Bağlanırken parola sor' };
+const AUTH = { password: tx('Parola'), publickey: tx('SSH anahtarı'), keyboard: tx('Klavye etkileşimli'), ask: tx('Bağlanırken parola sor') };
 const HOST_KEY_POLICIES = [
-  ['reject', 'Anahtar uyarısı ver, bağlantıyı reddet'],
-  ['ask', 'Anahtar uyarısı ver, kullanıcıya sor'],
-  ['accept', 'Anahtar uyarısı verme, bağlan'],
+  ['reject', tx('Anahtar uyarısı ver, bağlantıyı reddet')],
+  ['ask', tx('Anahtar uyarısı ver, kullanıcıya sor')],
+  ['accept', tx('Anahtar uyarısı verme, bağlan')],
 ];
 let seq = 0;
 const choose = (choices, value) => el('select', {}, ...choices.map(([v, text]) => el('option', { value: v, selected: String(v) === String(value ?? '') }, text)));
 const number = (value, min, max, step = 1) => el('input', { type: 'number', value, min, max, step });
 const check = (value) => el('input', { type: 'checkbox', checked: !!value });
-const inheritance = (v) => choose([['inherit', 'Genel ayarı kullan'], ['on', 'Açık'], ['off', 'Kapalı']], v);
+const inheritance = (v) => choose([['inherit', tx('Genel ayarı kullan')], ['on', tx('Açık', 'On')], ['off', tx('Kapalı')]], v);
 const button = (label, action, ic = null) => el('button', { class: 'btn sm', type: 'button', onclick: action }, ...(ic ? [icon(ic)] : []), label);
 const hint = (text) => el('p', { class: 'hint full' }, text);
 
@@ -52,7 +53,7 @@ function listEditor(title, initial, columns, editItem, { reorder = true, sideAct
       });
       return tr;
     }));
-    if (!data.length && !sideActions) tbody.append(el('tr', {}, el('td', { colspan: columns.length }, 'Kural eklenmemiş.')));
+    if (!data.length && !sideActions) tbody.append(el('tr', {}, el('td', { colspan: columns.length }, tx('Kural eklenmemiş.'))));
     syncSelection();
     if (changed) wrap.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -69,10 +70,10 @@ function listEditor(title, initial, columns, editItem, { reorder = true, sideAct
     selected = to;
     draw(true);
   };
-  controls.append(button(sideActions ? 'Ekle…' : 'Ekle', () => add().catch((e) => toast(e.message, 'err')), 'plus'));
+  controls.append(button(sideActions ? tx('Ekle…') : tx('Ekle'), () => add().catch((e) => toast(e.message, 'err')), 'plus'));
   const remove = () => { data.splice(selected, 1); selected = Math.min(selected, data.length - 1); draw(true); };
-  for (const [label, fn, offset] of [[sideActions ? 'Düzenle…' : 'Düzenle', modify, 0], ['Sil', remove, 0],
-    ...(reorder ? [[sideActions ? 'Yukarı taşı' : 'Yukarı', () => move(-1), -1], [sideActions ? 'Aşağı taşı' : 'Aşağı', () => move(1), 1]] : [])]) {
+  for (const [label, fn, offset] of [[sideActions ? tx('Düzenle…') : tx('Düzenle'), modify, 0], [tx('Sil'), remove, 0],
+    ...(reorder ? [[sideActions ? tx('Yukarı taşı') : tx('Yukarı'), () => move(-1), -1], [sideActions ? tx('Aşağı taşı') : tx('Aşağı'), () => move(1), 1]] : [])]) {
     const b = button(label, async () => { try { if (selected >= 0) await fn(); } catch (e) { toast(e.message, 'err'); } });
     b.dataset.selection = String(offset); controls.append(b);
   }
@@ -83,8 +84,8 @@ const LOGIN_RULE_MASK = '******';
 
 function editLoginRule(rule) {
   const savedHidden = rule?.hidden === true && Boolean(rule.has_send || rule.send);
-  const expect = el('input', { value: rule?.expect || '', maxlength: 4096, 'aria-label': 'Beklenecek metin', autofocus: true });
-  const send = el('textarea', { rows: 5, maxlength: 16384, spellcheck: 'false', 'aria-label': 'Gönderilecek metin',
+  const expect = el('input', { value: rule?.expect || '', maxlength: 4096, 'aria-label': tx('Beklenecek metin'), autofocus: true });
+  const send = el('textarea', { rows: 5, maxlength: 16384, spellcheck: 'false', 'aria-label': tx('Gönderilecek metin'),
     placeholder: savedHidden ? LOGIN_RULE_MASK : '' });
   send.value = savedHidden ? '' : rule?.send || '';
   const hidden = check(rule?.hidden ?? false);
@@ -93,13 +94,13 @@ function editLoginRule(rule) {
   mask();
   return new Promise((resolve) => {
     openDialog({
-      title: rule ? 'Giriş kuralını düzenle' : 'Giriş kuralı ekle', icon: 'terminal', width: 550,
+      title: rule ? tx('Giriş kuralını düzenle') : tx('Giriş kuralı ekle'), icon: 'terminal', width: 550,
       body: el('div', { class: 'form-grid' },
-        el('label', {}, 'Beklenecek metin'), expect,
-        el('label', {}, 'Gönderilecek metin'), send,
-        el('span'), el('label', { class: 'check-row' }, hidden, 'Metni gizle'),
-        savedHidden ? hint('Kayıtlı metin maskeli kalır. Bu seçim yalnızca yeni girilen metne uygulanır.') : null),
-      buttons: [{ label: 'İptal' }, { label: 'Kaydet', primary: true, onClick: () => {
+        el('label', {}, tx('Beklenecek metin')), expect,
+        el('label', {}, tx('Gönderilecek metin')), send,
+        el('span'), el('label', { class: 'check-row' }, hidden, tx('Metni gizle')),
+        savedHidden ? hint(tx('Kayıtlı metin maskeli kalır. Bu seçim yalnızca yeni girilen metne uygulanır.')) : null),
+      buttons: [{ label: tx('İptal') }, { label: tx('Kaydet'), primary: true, onClick: () => {
         const keepProtected = savedHidden && send.value === '';
         resolve({
           id: rule?.id || crypto.randomUUID(), expect: expect.value, send: keepProtected ? rule.send : send.value,
@@ -114,7 +115,7 @@ function editLoginRule(rule) {
 export async function openSessionProperties(app, session, { folderId = null, preset = null, bulkIds = null, bulkScope = null, folderName = '', initialPage = 'connection', openSerial } = {}) {
   const config = await get('/api/session-options');
   const bulk = !!bulkIds;
-  if (bulk && !bulkIds.length) { toast('Bu klasörde düzenlenecek oturum yok.', 'info'); return; }
+  if (bulk && !bulkIds.length) { toast(tx('Bu klasörde düzenlenecek oturum yok.'), 'info'); return; }
   const picked = new Set(bulkIds || []);
   const pickedSessions = (state.tree.sessions || []).filter((row) => picked.has(row.id));
   const common = (value, fallback) => {
@@ -155,53 +156,53 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     row.prepend(input);
     return input;
   };
-  let p = page('connection', 'Bağlantı', 'server');
+  let p = page('connection', tx('Bağlantı'), 'server');
   if (!bulk) {
-    field(p, 'name', 'Oturum adı', el('input', { value: s.name }));
-    field(p, 'host', 'Ana makine', el('input', { value: s.host, class: 'mono' }));
-  } else p.append(hint(`Kapsam: ${folderName || 'Seçili Oturumlar'}. ${bulkIds.length} mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.`));
-  field(p, 'port', 'SSH2 portu', number(bulk ? common((row) => row.port, 22) : s.port, 1, 65535));
+    field(p, 'name', tx('Oturum adı'), el('input', { value: s.name }));
+    field(p, 'host', tx('Ana makine'), el('input', { value: s.host, class: 'mono' }));
+  } else p.append(hint(`${tx("Kapsam: ")}${folderName || tx('Seçili Oturumlar')}. ${bulkIds.length}${tx(" mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.")}`));
+  field(p, 'port', tx('SSH2 portu'), number(bulk ? common((row) => row.port, 22) : s.port, 1, 65535));
   const folder = bulk ? common((row) => row.folder_id || '', '') : s.folder_id;
-  field(p, 'folder_id', bulk ? 'Klasöre taşı' : 'Klasör',
+  field(p, 'folder_id', bulk ? tx('Klasöre taşı') : tx('Klasör'),
     choose(folderOptions().map(({ value, label }) => [value, label]), folder));
   if (!bulk) {
-    field(p, 'description', 'Açıklama', el('textarea', { rows: 3, value: s.description || '' }));
-    field(p, 'favorite', 'Sık kullanılan', check(s.favorite));
-    field(p, 'color', 'Sekme renk etiketi', choose([['', 'Varsayılan'], ['#ad3042', 'Bordo'], ['#e0a15c', 'Altın'], ['#5fbf8e', 'Yeşil'], ['#62c7d7', 'Turkuaz'], ['#7aa7ff', 'Mavi'], ['#b27bea', 'Mor']], s.color || ''));
+    field(p, 'description', tx('Açıklama'), el('textarea', { rows: 3, value: s.description || '' }));
+    field(p, 'favorite', tx('Sık kullanılan'), check(s.favorite));
+    field(p, 'color', tx('Sekme renk etiketi'), choose([['', tx('Varsayılan')], ['#ad3042', tx('Bordo')], ['#e0a15c', tx('Altın')], ['#5fbf8e', tx('Yeşil')], ['#62c7d7', tx('Turkuaz')], ['#7aa7ff', tx('Mavi')], ['#b27bea', tx('Mor')]], s.color || ''));
   }
-  option(p, 'icon', 'Oturum simgesi', choose(['terminal','server','key','shield','bolt','link','star','home','sftp','grid','folder'].map((k, i) => [k, ['Terminal','Sunucu','Anahtar','Güvenlik','Şimşek','Bağlantı','Yıldız','Ev','Dosya aktarımı','Izgara','Klasör'][i]]), o.icon));
-  option(p, 'auto_reconnect', 'Otomatik yeniden bağlan', check(o.auto_reconnect));
-  option(p, 'reconnect_interval', 'Yeniden deneme aralığı (sn)', number(o.reconnect_interval, 1, 3600));
-  option(p, 'reconnect_limit', 'Yeniden deneme süresi (dk)', number(o.reconnect_limit, 0, 1440));
-  p.append(hint('0 dakika = sınırsız yeniden deneme. Kullanıcının kestiği bağlantı otomatik açılmaz.'));
+  option(p, 'icon', tx('Oturum simgesi'), choose(['terminal','server','key','shield','bolt','link','star','home','sftp','grid','folder'].map((k, i) => [k, ['Terminal',tx('Sunucu'),tx('Anahtar'),tx('Güvenlik'),tx('Şimşek'),tx('Bağlantı'),tx('Yıldız'),tx('Ev'),tx('Dosya aktarımı'),tx('Izgara'),tx('Klasör')][i]]), o.icon));
+  option(p, 'auto_reconnect', tx('Otomatik yeniden bağlan'), check(o.auto_reconnect));
+  option(p, 'reconnect_interval', tx('Yeniden deneme aralığı (sn)'), number(o.reconnect_interval, 1, 3600));
+  option(p, 'reconnect_limit', tx('Yeniden deneme süresi (dk)'), number(o.reconnect_limit, 0, 1440));
+  p.append(hint(tx('0 dakika = sınırsız yeniden deneme. Kullanıcının kestiği bağlantı otomatik açılmaz.')));
 
-  p = page('auth', 'Kimlik Doğrulama', 'key', 'connection');
-  const profileChoices = () => [['', 'Profil seçin'], ...credentialsFor('ssh').map((x) => [x.id, x.name])];
+  p = page('auth', tx('Kimlik Doğrulama'), 'key', 'connection');
+  const profileChoices = () => [['', tx('Profil seçin')], ...credentialsFor('ssh').map((x) => [x.id, x.name])];
   const profileId = bulk ? common((row) => row.credential_id || '', '') : s.credential_id || o.auth_profile_id;
   const useProfile = check(profileId);
   const ownIdentity = el('fieldset', { class: 'form-grid full session-local-identity', id: prefix + 'local-identity' });
   useProfile.setAttribute('aria-controls', ownIdentity.id);
-  p.append(el('label', { class: 'check-row full' }, useProfile, 'Ortak kimlik profili kullan'));
+  p.append(el('label', { class: 'check-row full' }, useProfile, tx('Ortak kimlik profili kullan')));
   const profileSelect = choose(profileChoices(), profileId);
   profileSelect.read = () => useProfile.checked ? profileSelect.value : '';
-  option(p, 'auth_profile_id', 'Ortak kimlik profili', profileSelect);
-  const manageProfiles = button('Yönet…', () => credentialManager(app, {
+  option(p, 'auth_profile_id', tx('Ortak kimlik profili'), profileSelect);
+  const manageProfiles = button(tx('Yönet…'), () => credentialManager(app, {
     initial: 'ssh', onChange: () => {
       const profile = profileSelect.value;
       profileSelect.replaceChildren(...choose(profileChoices(), profile).children);
     },
   }), 'key');
-  manageProfiles.setAttribute('aria-label', 'Kimlik bilgilerini yönet');
+  manageProfiles.setAttribute('aria-label', tx('Kimlik bilgilerini yönet'));
   const profileRow = el('div', { class: 'session-profile-picker' });
   profileSelect.replaceWith(profileRow);
   profileRow.append(profileSelect, manageProfiles);
 
-  option(ownIdentity, 'ask_auth_profile', 'Başlangıçta profil iste', check(bulk ? common((row) => !!row.options?.ask_auth_profile, false) : o.ask_auth_profile));
-  field(ownIdentity, 'auth_method', 'Yöntem', choose(Object.entries(AUTH), bulk ? common((row) => row.auth_method, 'password') : s.auth_method));
-  field(ownIdentity, 'username', 'Kullanıcı adı', el('input', { value: (bulk ? common((row) => row.username, '') : s.username) || '', autocomplete: 'off' }));
-  field(ownIdentity, 'password', 'Yeni parola', el('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? 'Boş = kasadaki parolayı koru' : 'İsteğe bağlı' }));
-  field(ownIdentity, 'clear_password', 'Kayıtlı parolayı sil', check(false));
-  field(ownIdentity, 'key_id', 'SSH kullanıcı anahtarı', sshKeySelect(app, bulk ? common((row) => row.key_id, null) : s.key_id));
+  option(ownIdentity, 'ask_auth_profile', tx('Başlangıçta profil iste'), check(bulk ? common((row) => !!row.options?.ask_auth_profile, false) : o.ask_auth_profile));
+  field(ownIdentity, 'auth_method', tx('Yöntem'), choose(Object.entries(AUTH), bulk ? common((row) => row.auth_method, 'password') : s.auth_method));
+  field(ownIdentity, 'username', tx('Kullanıcı adı'), el('input', { value: (bulk ? common((row) => row.username, '') : s.username) || '', autocomplete: 'off' }));
+  field(ownIdentity, 'password', tx('Yeni parola'), el('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? tx('Boş = kasadaki parolayı koru') : tx('İsteğe bağlı') }));
+  field(ownIdentity, 'clear_password', tx('Kayıtlı parolayı sil'), check(false));
+  field(ownIdentity, 'key_id', tx('SSH kullanıcı anahtarı'), sshKeySelect(app, bulk ? common((row) => row.key_id, null) : s.key_id));
   p.append(ownIdentity);
 
   const syncAuth = () => {
@@ -216,7 +217,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   f.auth_method.addEventListener('change', syncAuth);
   syncAuth();
 
-  p = page('login', 'Giriş Komut Dosyası', 'terminal', 'connection');
+  p = page('login', tx('Giriş Komut Dosyası'), 'terminal', 'connection');
   const automationToggle = (key, label, active) => {
     const enabled = (row) => row.options?.[key] ?? active(row);
     const value = bulk ? common(enabled, null) : session && enabled(s);
@@ -224,43 +225,43 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     input.indeterminate = bulk && value === null;
     return input;
   };
-  const rulesEnabled = automationToggle('login_rules_enabled', 'Bekle ve gönder kurallarını çalıştır', (row) => !!row.login_rules?.length);
+  const rulesEnabled = automationToggle('login_rules_enabled', tx('Bekle ve gönder kurallarını çalıştır'), (row) => !!row.login_rules?.length);
   const savedRules = bulk ? common((row) => row.login_rules || [], null) : s.login_rules;
-  const rules = listEditor('Bekle ve gönder', (savedRules || []).map((r) => ({ ...r, send: r.hidden && r.has_send ? null : r.send })),
-    [['Bekle', (r) => r.expect || ''], ['Gönder', (r) => r.hidden && (r.has_send || r.send) ? LOGIN_RULE_MASK : r.send]],
+  const rules = listEditor(tx('Bekle ve gönder'), (savedRules || []).map((r) => ({ ...r, send: r.hidden && r.has_send ? null : r.send })),
+    [[tx('Bekle'), (r) => r.expect || ''], [tx('Gönder'), (r) => r.hidden && (r.has_send || r.send) ? LOGIN_RULE_MASK : r.send]],
     editLoginRule, { sideActions: true });
-  const ruleFields = el('fieldset', { class: 'full login-script-section', 'aria-label': 'Bekle ve gönder kuralları' }, rules.node);
-  if (bulk && savedRules === null) p.append(hint('Seçili oturumların kural listeleri farklı. Bir liste uygularsanız mevcut listelerin yerini alır.'));
+  const ruleFields = el('fieldset', { class: 'full login-script-section', 'aria-label': tx('Bekle ve gönder kuralları') }, rules.node);
+  if (bulk && savedRules === null) p.append(hint(tx('Seçili oturumların kural listeleri farklı. Bir liste uygularsanız mevcut listelerin yerini alır.')));
   p.append(ruleFields);
-  const scriptEnabled = automationToggle('login_script_enabled', 'Oturum başladığında komut dosyasını çalıştır', (row) => !!row.login_script);
+  const scriptEnabled = automationToggle('login_script_enabled', tx('Oturum başladığında komut dosyasını çalıştır'), (row) => !!row.login_script);
   const savedScript = bulk ? common((row) => row.login_script || '', null) : s.login_script;
   const savedFilename = bulk ? common((row) => row.login_script_name || '', '') : s.login_script_name;
   const scriptForm = el('div', { class: 'form-grid' });
-  const filename = field(scriptForm, 'login_script_name', 'Komut dosyası',
+  const filename = field(scriptForm, 'login_script_name', tx('Komut dosyası'),
     el('input', { readonly: true, value: savedScript ? savedFilename || '' : '',
-      placeholder: savedScript === null ? 'Oturumlara göre farklı' : savedScript ? 'Kayıtlı komut dosyası' : 'Dosya seçilmedi' }));
+      placeholder: savedScript === null ? tx('Oturumlara göre farklı') : savedScript ? tx('Kayıtlı komut dosyası') : tx('Dosya seçilmedi') }));
   let chosenScript;
-  const loadFile = button('Dosya seç…', async () => {
+  const loadFile = button(tx('Dosya seç…'), async () => {
     try {
       const file = await pickFile('.sh,.bash,.zsh,.ksh,.txt');
       if (!file) return;
-      if (file.size > 1024000 || file.name.length > 255) throw new Error('Komut dosyası boyut sınırını aşıyor.');
+      if (file.size > 1024000 || file.name.length > 255) throw new Error(tx('Komut dosyası boyut sınırını aşıyor.'));
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      if (content.includes('\0') || content.length > 256000) throw new Error('Komut dosyası en fazla 256.000 karakterlik UTF-8 metin olmalı.');
+      if (content.includes('\0') || content.length > 256000) throw new Error(tx('Komut dosyası en fazla 256.000 karakterlik UTF-8 metin olmalı.'));
       filename.value = file.name;
       chosenScript = { login_script: content, login_script_name: file.name };
       filename.dispatchEvent(new Event('input', { bubbles: true }));
     } catch (error) {
-      toast(error instanceof TypeError ? 'Komut dosyası UTF-8 metin olmalı.' : error.message, 'warn');
+      toast(error instanceof TypeError ? tx('Komut dosyası UTF-8 metin olmalı.') : error.message, 'warn');
     }
   }, 'folder-open');
   const fileRow = el('div', { class: 'login-script-file' });
   filename.replaceWith(fileRow);
   fileRow.append(filename, loadFile);
-  field(scriptForm, 'login_script_parameters', 'Parametre',
+  field(scriptForm, 'login_script_parameters', tx('Parametre'),
     el('input', { value: (bulk ? common((row) => row.login_script_parameters || '', '') : s.login_script_parameters) || '', maxlength: 4096,
-      title: 'Bu değer komut dosyasındaki {{parametre}} yer tutucusuna yazılır.' }));
-  const scriptFields = el('fieldset', { class: 'full login-script-section', 'aria-label': 'Başlangıç komut dosyası' }, scriptForm);
+      title: tx('Bu değer komut dosyasındaki {{parametre}} yer tutucusuna yazılır.') }));
+  const scriptFields = el('fieldset', { class: 'full login-script-section', 'aria-label': tx('Başlangıç komut dosyası') }, scriptForm);
   p.append(scriptFields);
   const syncLogin = () => {
     ruleFields.disabled = !rulesEnabled.checked;
@@ -271,95 +272,95 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   syncLogin();
   rules.node.addEventListener('change', (e) => { if (bulk && e.target === rules.node) { bulkApplied.add('login_rules'); syncBulk(); } });
 
-  p = page('ssh', 'SSH Güvenliği', 'shield');
-  for (const [key, label] of [['encryption_algs','Şifreleme'], ['mac_algs','MAC'], ['kex_algs','Anahtar değişimi']]) {
+  p = page('ssh', tx('SSH Güvenliği'), 'shield');
+  for (const [key, label] of [['encryption_algs',tx('Şifreleme')], ['mac_algs','MAC'], ['kex_algs',tx('Anahtar değişimi')]]) {
     const entry = el('div', { class: 'algorithm-entry' });
     const selected = [...o[key]];
     const summary = el('span', { class: 'hint' });
-    const update = () => { summary.textContent = selected.length ? selected.join(' → ') : 'Güvenli varsayılan algoritmalar'; };
+    const update = () => { summary.textContent = selected.length ? selected.join(' → ') : tx('Güvenli varsayılan algoritmalar'); };
     const edit = () => {
       const available = [...selected, ...config.algorithms[key].filter((v) => !selected.includes(v))];
       const list = listEditor(label, available.map((name) => ({ name, enabled: selected.includes(name) })),
-        [['Algoritma', (r) => r.name], ['Kullan', (r) => {
-          const box = check(r.enabled); box.setAttribute('aria-label', `${r.name} kullan`);
+        [[tx('Algoritma'), (r) => r.name], [tx('Kullan'), (r) => {
+          const box = check(r.enabled); box.setAttribute('aria-label', `${r.name}${tx(" kullan")}`);
           box.addEventListener('click', (e) => e.stopPropagation());
           box.addEventListener('change', () => { r.enabled = box.checked; }); return box;
         }]], async () => null);
       // Yalnız sunucunun izin verdiği sabit algoritmalar işaretlenir ve sıralanır.
       const toolbar = list.node.querySelector('.list-toolbar');
       toolbar.children[1].remove(); toolbar.children[0].remove();
-      openDialog({ title: `${label} — Tercih Sırası`, width: 680, body: el('div', {}, hint('Üstteki algoritmalar önce denenir. Hiç seçim yapılmazsa güvenli varsayılan liste kullanılır.'), list.node), buttons: [{ label: 'İptal' }, { label: 'Uygula', primary: true, onClick: () => { selected.splice(0, selected.length, ...list.value().filter((r) => r.enabled).map((r) => r.name)); update(); if (bulk) { bulkApplied.add(key); syncBulk(); } } }] });
+      openDialog({ title: `${label}${tx(" — Tercih Sırası")}`, width: 680, body: el('div', {}, hint(tx('Üstteki algoritmalar önce denenir. Hiç seçim yapılmazsa güvenli varsayılan liste kullanılır.')), list.node), buttons: [{ label: tx('İptal') }, { label: tx('Uygula'), primary: true, onClick: () => { selected.splice(0, selected.length, ...list.value().filter((r) => r.enabled).map((r) => r.name)); update(); if (bulk) { bulkApplied.add(key); syncBulk(); } } }] });
     };
-    entry.append(summary, button('Düzenle…', edit)); update(); p.append(el('label', {}, label), entry);
+    entry.append(summary, button(tx('Düzenle…'), edit)); update(); p.append(el('label', {}, label), entry);
     options[key] = { read: () => [...selected], bulkLabel: label };
   }
   const policy = bulk ? common((row) => row.options?.host_key_policy ?? config.defaults.host_key_policy, '') : o.host_key_policy;
   const policySelect = choose(HOST_KEY_POLICIES, policy);
   if (!policy) {
-    policySelect.prepend(el('option', { value: '', disabled: true, selected: true }, 'Oturumlara göre farklı'));
+    policySelect.prepend(el('option', { value: '', disabled: true, selected: true }, tx('Oturumlara göre farklı')));
   }
-  option(p, 'host_key_policy', 'Bilinmeyen veya değişen SSH sunucu anahtarı', policySelect);
-  p.append(hint('Onaylanmış parmak izleri otomatik kabul edilir. Uyarısız bağlanma seçeneğinde yeni parmak izi kaydedilmez.'));
-  option(p, 'compression', 'SSH sıkıştırması', check(o.compression));
+  option(p, 'host_key_policy', tx('Bilinmeyen veya değişen SSH sunucu anahtarı'), policySelect);
+  p.append(hint(tx('Onaylanmış parmak izleri otomatik kabul edilir. Uyarısız bağlanma seçeneğinde yeni parmak izi kaydedilmez.')));
+  option(p, 'compression', tx('SSH sıkıştırması'), check(o.compression));
 
-  p = page('jump', 'Atlama Sunucusu / Proxy', 'link', 'ssh');
-  field(p, 'jump_session_id', 'SSH atlama sunucusu', choose([['', '— Doğrudan bağlan —'], ...state.tree.sessions.filter((x) => x.id !== s.id).map((x) => [x.id, `${x.name} (${x.host})`])], (bulk ? common((row) => row.jump_session_id, '') : s.jump_session_id) || ''));
-  p.append(hint('SSH üzerinden proxy (ssh -J). Hedef ve atlama sunucusunun host anahtarı ayrı ayrı doğrulanır.'));
-  p = page('tunnels', 'TCP/IP Tünelleri', 'link', 'ssh');
-  const forwards = listEditor('Port yönlendirmeleri', o.forwards, [['Tür', (r) => r.direction === 'local' ? 'Yerel (konteyner)' : 'Uzak'], ['Dinleme portu', (r) => r.listen_port || 'Otomatik'], ['Hedef', (r) => `${r.host}:${r.port}`]], async (r) => {
-    const v = await formDialog({ title: 'TCP/IP Tüneli', intro: 'Yerel uç Web Shell konteynerindedir; tarayıcı bilgisayarında değildir. Dinleme adresi daima 127.0.0.1. 0 = otomatik boş port.', fields: [
-      { name: 'direction', label: 'Tür', type: 'select', value: r?.direction || 'local', options: [{ value: 'local', label: 'Yerel → uzak hedef' }, { value: 'remote', label: 'Uzak → Web Shell ağından hedef' }] },
-      { name: 'listen_port', label: 'Dinleme portu', type: 'number', value: r?.listen_port || 0 }, { name: 'host', label: 'Hedef ana makine', value: r?.host || '127.0.0.1' },
-      { name: 'port', label: 'Hedef port', type: 'number', value: r?.port || 8080 }, { name: 'description', label: 'Açıklama', value: r?.description || '' },
+  p = page('jump', tx('Atlama Sunucusu / Proxy'), 'link', 'ssh');
+  field(p, 'jump_session_id', tx('SSH atlama sunucusu'), choose([['', tx('— Doğrudan bağlan —')], ...state.tree.sessions.filter((x) => x.id !== s.id).map((x) => [x.id, `${x.name} (${x.host})`])], (bulk ? common((row) => row.jump_session_id, '') : s.jump_session_id) || ''));
+  p.append(hint(tx('SSH üzerinden proxy (ssh -J). Hedef ve atlama sunucusunun host anahtarı ayrı ayrı doğrulanır.')));
+  p = page('tunnels', tx('TCP/IP Tünelleri'), 'link', 'ssh');
+  const forwards = listEditor(tx('Port yönlendirmeleri'), o.forwards, [[tx('Tür'), (r) => r.direction === 'local' ? tx('Yerel (konteyner)') : tx('Uzak')], [tx('Dinleme portu'), (r) => r.listen_port || tx('Otomatik')], [tx('Hedef'), (r) => `${r.host}:${r.port}`]], async (r) => {
+    const v = await formDialog({ title: tx('TCP/IP Tüneli'), intro: tx('Yerel uç Web Shell konteynerindedir; tarayıcı bilgisayarında değildir. Dinleme adresi daima 127.0.0.1. 0 = otomatik boş port.'), fields: [
+      { name: 'direction', label: tx('Tür'), type: 'select', value: r?.direction || 'local', options: [{ value: 'local', label: tx('Yerel → uzak hedef') }, { value: 'remote', label: tx('Uzak → Web Shell ağından hedef') }] },
+      { name: 'listen_port', label: tx('Dinleme portu'), type: 'number', value: r?.listen_port || 0 }, { name: 'host', label: tx('Hedef ana makine'), value: r?.host || '127.0.0.1' },
+      { name: 'port', label: tx('Hedef port'), type: 'number', value: r?.port || 8080 }, { name: 'description', label: tx('Açıklama'), value: r?.description || '' },
     ] }); return v ? { ...v, listen_port: Number(v.listen_port), port: Number(v.port) } : null;
   }, { reorder: false });
-  p.append(el('div', { class: 'full' }, forwards.node), hint('Tüneller bağlantıyla açılır ve bağlantı kapanınca kapatılır. Atanan port terminalde gösterilir. Konteyner portları internete veya host ağına açılmaz.'));
-  options.forwards = { read: forwards.value, bulkLabel: 'Tünel kurallarını değiştir' };
+  p.append(el('div', { class: 'full' }, forwards.node), hint(tx('Tüneller bağlantıyla açılır ve bağlantı kapanınca kapatılır. Atanan port terminalde gösterilir. Konteyner portları internete veya host ağına açılmaz.')));
+  options.forwards = { read: forwards.value, bulkLabel: tx('Tünel kurallarını değiştir') };
   forwards.node.addEventListener('change', () => { if (bulk) { bulkApplied.add('forwards'); syncBulk(); } });
   p = page('sftp', 'SFTP', 'sftp', 'ssh');
-  option(p, 'sftp_directory', 'Uzak başlangıç klasörü', el('input', { value: o.sftp_directory, placeholder: '/home/kullanici' }));
-  p.append(hint('SFTP açık SSH bağlantısını kullanır. Dosyalar bu klasöre yüklenir; yerel dosyalar tarayıcının dosya seçicisiyle alınır.'));
-  p = page('keepalive', 'Bağlantıyı Canlı Tut', 'connect', 'ssh');
-  option(p, 'keepalive', 'Keepalive aralığı (sn)', number(o.keepalive, 0, 3600));
-  option(p, 'keepalive_count', 'Yanıtsız istek sınırı', number(o.keepalive_count, 1, 20));
-  option(p, 'connect_timeout', 'Bağlantı zaman aşımı (sn)', number(o.connect_timeout, 3, 120));
-  p.append(hint('0 saniye = keepalive kapalı.'));
+  option(p, 'sftp_directory', tx('Uzak başlangıç klasörü'), el('input', { value: o.sftp_directory, placeholder: '/home/kullanici' }));
+  p.append(hint(tx('SFTP açık SSH bağlantısını kullanır. Dosyalar bu klasöre yüklenir; yerel dosyalar tarayıcının dosya seçicisiyle alınır.')));
+  p = page('keepalive', tx('Bağlantıyı Canlı Tut'), 'connect', 'ssh');
+  option(p, 'keepalive', tx('Keepalive aralığı (sn)'), number(o.keepalive, 0, 3600));
+  option(p, 'keepalive_count', tx('Yanıtsız istek sınırı'), number(o.keepalive_count, 1, 20));
+  option(p, 'connect_timeout', tx('Bağlantı zaman aşımı (sn)'), number(o.connect_timeout, 3, 120));
+  p.append(hint(tx('0 saniye = keepalive kapalı.')));
 
   p = page('terminal', 'Terminal', 'terminal');
-  option(p, 'term_type', 'Terminal türü', choose(['xterm-256color','xterm','vt100','vt220','linux','screen-256color'].map((x) => [x,x]), o.term_type));
-  option(p, 'encoding', 'Karakter kodlaması', choose(['utf-8','iso-8859-9','windows-1254','iso-8859-1','windows-1252','koi8-r'].map((x) => [x,x.toUpperCase()]), o.encoding));
-  option(p, 'scrollback', 'Geçmiş satır sayısı', number(o.scrollback, 0, 100000));
-  p.append(hint('0 = genel geçmiş satır ayarı. ANSI/VT kipleri xterm tarafından uzak uygulamanın kaçış dizileriyle yönetilir.'));
-  p = page('keyboard', 'Klavye', 'terminal', 'terminal');
+  option(p, 'term_type', tx('Terminal türü'), choose(['xterm-256color','xterm','vt100','vt220','linux','screen-256color'].map((x) => [x,x]), o.term_type));
+  option(p, 'encoding', tx('Karakter kodlaması'), choose(['utf-8','iso-8859-9','windows-1254','iso-8859-1','windows-1252','koi8-r'].map((x) => [x,x.toUpperCase()]), o.encoding));
+  option(p, 'scrollback', tx('Geçmiş satır sayısı'), number(o.scrollback, 0, 100000));
+  p.append(hint(tx('0 = genel geçmiş satır ayarı. ANSI/VT kipleri xterm tarafından uzak uygulamanın kaçış dizileriyle yönetilir.')));
+  p = page('keyboard', tx('Klavye'), 'terminal', 'terminal');
   const keyChoices = [['vt220', 'VT220 (ESC [ 3 ~)'], ['del', 'DEL (ASCII 127)'], ['bs', 'Backspace (Ctrl+H)']];
-  option(p, 'backspace', 'Backspace dizisi', choose(keyChoices, o.backspace));
-  option(p, 'delete_key', 'Delete dizisi', choose(keyChoices, o.delete_key));
-  option(p, 'enter_key', 'Enter dizisi', choose([['cr','CR'], ['lf','LF'], ['crlf','CR+LF']], o.enter_key));
-  option(p, 'alt_as_meta', 'Alt tuşunu Meta olarak gönder', check(o.alt_as_meta));
-  p = page('terminal-advanced', 'Kaydırma', 'settings', 'terminal');
-  option(p, 'scroll_on_output', 'Yeni çıktıda alta kaydır', inheritance(o.scroll_on_output));
-  option(p, 'scroll_on_input', 'Tuş girişinde alta kaydır', inheritance(o.scroll_on_input));
+  option(p, 'backspace', tx('Backspace dizisi'), choose(keyChoices, o.backspace));
+  option(p, 'delete_key', tx('Delete dizisi'), choose(keyChoices, o.delete_key));
+  option(p, 'enter_key', tx('Enter dizisi'), choose([['cr','CR'], ['lf','LF'], ['crlf','CR+LF']], o.enter_key));
+  option(p, 'alt_as_meta', tx('Alt tuşunu Meta olarak gönder'), check(o.alt_as_meta));
+  p = page('terminal-advanced', tx('Kaydırma'), 'settings', 'terminal');
+  option(p, 'scroll_on_output', tx('Yeni çıktıda alta kaydır'), inheritance(o.scroll_on_output));
+  option(p, 'scroll_on_input', tx('Tuş girişinde alta kaydır'), inheritance(o.scroll_on_input));
 
-  p = page('appearance', 'Görünüm', 'palette');
+  p = page('appearance', tx('Görünüm'), 'palette');
   const palettes = state.terminalPalettes ?? DEFAULT_SCHEMES;
-  option(p, 'color_scheme', 'Terminal renk paleti', choose([['', 'Genel terminal paleti'],
+  option(p, 'color_scheme', tx('Terminal renk paleti'), choose([['', tx('Genel terminal paleti')],
     ...palettes.map(({ id, name }) => [id, name])], o.color_scheme));
-  option(p, 'font_family', 'Yazı tipi', choose([['','Genel ayarı kullan'], ...FONTS.map((v) => [v,v])], o.font_family));
-  option(p, 'font_size', 'Yazı boyutu (0 = genel)', number(o.font_size, 0, 40));
-  option(p, 'font_style', 'Yazı stili', choose([['normal','Düz'], ['bold','Kalın'], ['underline','Altı çizili'], ['bold-underline','Kalın ve altı çizili']], o.font_style || 'normal'));
-  p.append(hint('Yazı stili açık terminallere de uygulanır. Toplu düzenlemede yalnız seçtiğiniz alanlar değiştirilir.'));
-  option(p, 'cursor_style', 'İmleç görünümü', choose([['','Genel ayarı kullan'], ['block','Blok'], ['bar','Dikey çizgi'], ['underline','Alt çizgi']], o.cursor_style));
-  option(p, 'cursor_blink', 'İmleç yanıp sönmesi', inheritance(o.cursor_blink));
-  for (const [key,label] of [['foreground','Metin rengi'], ['background','Arka plan rengi'], ['cursor_color','İmleç rengi']]) {
+  option(p, 'font_family', tx('Yazı tipi'), choose([['',tx('Genel ayarı kullan')], ...FONTS.map((v) => [v,v])], o.font_family));
+  option(p, 'font_size', tx('Yazı boyutu (0 = genel)'), number(o.font_size, 0, 40));
+  option(p, 'font_style', tx('Yazı stili'), choose([['normal',tx('Düz')], ['bold',tx('Kalın')], ['underline',tx('Altı çizili')], ['bold-underline',tx('Kalın ve altı çizili')]], o.font_style || 'normal'));
+  p.append(hint(tx('Yazı stili açık terminallere de uygulanır. Toplu düzenlemede yalnız seçtiğiniz alanlar değiştirilir.')));
+  option(p, 'cursor_style', tx('İmleç görünümü'), choose([['',tx('Genel ayarı kullan')], ['block',tx('Blok')], ['bar',tx('Dikey çizgi')], ['underline',tx('Alt çizgi')]], o.cursor_style));
+  option(p, 'cursor_blink', tx('İmleç yanıp sönmesi'), inheritance(o.cursor_blink));
+  for (const [key,label] of [['foreground',tx('Metin rengi')], ['background',tx('Arka plan rengi')], ['cursor_color',tx('İmleç rengi')]]) {
     const row = el('div', { class: 'inline' });
     const use = check(!!o[key]); const color = el('input', { type: 'color', value: o[key] || (key === 'background' ? '#10070c' : '#eeeeee'), 'aria-label': label });
     color.disabled = !use.checked; use.addEventListener('change', () => { color.disabled = !use.checked; preview(); });
-    row.append(el('label', { class: 'check-row' }, use, 'Özel'), color); p.append(el('label', {}, label), row);
+    row.append(el('label', { class: 'check-row' }, use, tx('Özel')), color); p.append(el('label', {}, label), row);
     options[key] = { read: () => use.checked ? color.value : '', bulkLabel: label };
     for (const node of [use, color]) node.addEventListener('input', () => { if (bulk) { bulkApplied.add(key); syncBulk(); } });
     color.addEventListener('input', () => preview());
   }
-  const sample = el('div', { class: 'terminal-preview full' }, 'user@server:~$ Türkçe karakterler: ğüşiöç 0123456789');
+  const sample = el('div', { class: 'terminal-preview full' }, tx('user@server:~$ Türkçe karakterler: ğüşiöç 0123456789'));
   function preview() {
     const theme = schemeTheme(f.color_scheme.value || state.prefs.color_scheme, palettes);
     sample.style.background = options.background.read() || theme.background;
@@ -372,63 +373,63 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   p.append(sample);
   ['color_scheme', 'font_family', 'font_size', 'font_style'].forEach((key) => f[key].addEventListener('input', preview));
   preview();
-  p = page('window', 'Pencere ve Aralıklar', 'grid', 'appearance');
-  option(p, 'padding', 'Terminal kenar boşluğu (px)', number(o.padding, 0, 40));
-  option(p, 'line_height', 'Satır yüksekliği', number(o.line_height, 1, 2, 0.05));
-  option(p, 'letter_spacing', 'Karakter aralığı (px)', number(o.letter_spacing, -2, 10, 0.1));
-  p = page('highlight', 'Vurgulama', 'highlight', 'appearance');
-  option(p, 'highlight_set', 'Vurgulama kümesi', choose([['','Genel ayarı kullan'], ['none','Vurgulama kapalı'], ...state.highlights.map((x) => [x.id,x.name])], o.highlight_set));
+  p = page('window', tx('Pencere ve Aralıklar'), 'grid', 'appearance');
+  option(p, 'padding', tx('Terminal kenar boşluğu (px)'), number(o.padding, 0, 40));
+  option(p, 'line_height', tx('Satır yüksekliği'), number(o.line_height, 1, 2, 0.05));
+  option(p, 'letter_spacing', tx('Karakter aralığı (px)'), number(o.letter_spacing, -2, 10, 0.1));
+  p = page('highlight', tx('Vurgulama'), 'highlight', 'appearance');
+  option(p, 'highlight_set', tx('Vurgulama kümesi'), choose([['',tx('Genel ayarı kullan')], ['none',tx('Vurgulama kapalı')], ...state.highlights.map((x) => [x.id,x.name])], o.highlight_set));
 
-  p = page('advanced', 'Gelişmiş Ağ Ayarları', 'settings');
-  option(p, 'ip_version', 'IP sürümü', choose([['auto','Otomatik'], ['ipv4','IPv4'], ['ipv6','IPv6']], o.ip_version));
-  option(p, 'tcp_nodelay', 'Düşük gecikmeli TCP (TCP_NODELAY)', check(o.tcp_nodelay));
-  option(p, 'trace', 'Bağlantı bilgilerini terminalde göster', check(o.trace));
-  p.append(hint('İzleme yalnız SSH sürümü ve anlaşılmış şifreleme bilgisini gösterir. Parola, anahtar, paket içeriği veya kullanıcı girdisi günlüğe alınmaz.'));
-  p = page('bell', 'Zil', 'settings', 'advanced');
-  option(p, 'bell', 'Terminal zili', choose([['','Genel ayarı kullan'], ['none','Kapalı'], ['visual','Görsel'], ['sound','Sesli']], o.bell));
-  p = page('logging', 'Oturum Günlüğü', 'record', 'advanced');
-  option(p, 'log_enabled', 'Bağlantıda günlüğü başlat', check(o.log_enabled));
+  p = page('advanced', tx('Gelişmiş Ağ Ayarları'), 'settings');
+  option(p, 'ip_version', tx('IP sürümü'), choose([['auto',tx('Otomatik')], ['ipv4','IPv4'], ['ipv6','IPv6']], o.ip_version));
+  option(p, 'tcp_nodelay', tx('Düşük gecikmeli TCP (TCP_NODELAY)'), check(o.tcp_nodelay));
+  option(p, 'trace', tx('Bağlantı bilgilerini terminalde göster'), check(o.trace));
+  p.append(hint(tx('İzleme yalnız SSH sürümü ve anlaşılmış şifreleme bilgisini gösterir. Parola, anahtar, paket içeriği veya kullanıcı girdisi günlüğe alınmaz.')));
+  p = page('bell', tx('Zil'), 'settings', 'advanced');
+  option(p, 'bell', tx('Terminal zili'), choose([['',tx('Genel ayarı kullan')], ['none',tx('Kapalı')], ['visual',tx('Görsel')], ['sound',tx('Sesli')]], o.bell));
+  p = page('logging', tx('Oturum Günlüğü'), 'record', 'advanced');
+  option(p, 'log_enabled', tx('Bağlantıda günlüğü başlat'), check(o.log_enabled));
   const encryptedLog = (row) => row.options?.log_encrypted ?? (row.options?.log_enabled === true);
-  option(p, 'log_encrypted', 'Şifreli kaydet', check(bulk ? common(encryptedLog, false) : session ? encryptedLog(s) : false));
-  option(p, 'log_destination', 'Kayıt yeri', choose([['logs','Belgeler / Logs'], ['directory','Yerel kayıt hedefi']], o.log_destination === 'directory' ? 'directory' : 'logs'));
-  p.append(el('label', {}, 'Yerel klasör'), button('Klasör seç…', async () => {
+  option(p, 'log_encrypted', tx('Şifreli kaydet'), check(bulk ? common(encryptedLog, false) : session ? encryptedLog(s) : false));
+  option(p, 'log_destination', tx('Kayıt yeri'), choose([['logs',tx('Belgeler / Logs')], ['directory',tx('Yerel kayıt hedefi')]], o.log_destination === 'directory' ? 'directory' : 'logs'));
+  p.append(el('label', {}, tx('Yerel klasör')), button(tx('Klasör seç…'), async () => {
     try {
       if (!await app.chooseLogDirectory()) return;
       f.log_destination.value = 'directory';
       f.log_destination.dispatchEvent(new Event('change'));
     } catch (error) { toast(error.message, 'err'); }
   }, 'folder-open'));
-  option(p, 'log_directory', 'Alt klasör', el('input', { value: o.log_directory || '', maxlength: 240 }));
-  option(p, 'log_template', 'Dosya adı', el('input', { value: o.log_template, maxlength: 240 }));
-  option(p, 'log_extension', 'Dosya uzantısı', el('input', { value: o.log_extension || '', placeholder: '.log', maxlength: 13, pattern: '(?:\\.?[a-zA-Z0-9]{1,12})?' }));
-  p.append(hint('Makrolar: %device_name%, %date%, %time%, %year%, %month%, %day%. Uzantı boşsa .log kullanılır. Şifreli günlükler .rsmlog olarak kaydedilir. Yerel klasör seçilmemişse kayıt Belgeler / Logs klasörüne gider.'));
-  p = page('transfer', 'Dosya Aktarımı', 'sftp');
-  p.append(hint('Dosya aktarımı SFTP ile; metin dosyaları Dosya → Metin Dosyası Gönder ile satır satır gönderilir. RDP ve serial bağlantıları aynı bağlantı yöneticisindeki Yeni Bağlantı penceresinden eklenir. X11 ve X/Y/ZMODEM kullanılmaz.'));
+  option(p, 'log_directory', tx('Alt klasör'), el('input', { value: o.log_directory || '', maxlength: 240 }));
+  option(p, 'log_template', tx('Dosya adı'), el('input', { value: o.log_template, maxlength: 240 }));
+  option(p, 'log_extension', tx('Dosya uzantısı'), el('input', { value: o.log_extension || '', placeholder: '.log', maxlength: 13, pattern: '(?:\\.?[a-zA-Z0-9]{1,12})?' }));
+  p.append(hint(tx('Makrolar: %device_name%, %date%, %time%, %year%, %month%, %day%. Uzantı boşsa .log kullanılır. Şifreli günlükler .rsmlog olarak kaydedilir. Yerel klasör seçilmemişse kayıt Belgeler / Logs klasörüne gider.')));
+  p = page('transfer', tx('Dosya Aktarımı'), 'sftp');
+  p.append(hint(tx('Dosya aktarımı SFTP ile; metin dosyaları Dosya → Metin Dosyası Gönder ile satır satır gönderilir. RDP ve serial bağlantıları aynı bağlantı yöneticisindeki Yeni Bağlantı penceresinden eklenir. X11 ve X/Y/ZMODEM kullanılmaz.')));
 
   const read = (node) => node.read ? node.read() : node.type === 'checkbox' ? node.checked : node.type === 'number' ? Number(node.value) : node.value;
   const bulkChecks = new Map();
   function syncBulk() { bulkChecks.forEach((box, key) => { box.checked = bulkApplied.has(key); }); }
   if (bulk) {
-    const rulesCheck = check(false); rulesCheck.setAttribute('aria-label', 'Bekle/Gönder kuralları alanını uygula');
+    const rulesCheck = check(false); rulesCheck.setAttribute('aria-label', tx('Bekle/Gönder kuralları alanını uygula'));
     rulesCheck.addEventListener('change', () => { if (rulesCheck.checked) bulkApplied.add('login_rules'); else bulkApplied.delete('login_rules'); });
     bulkChecks.set('login_rules', rulesCheck);
-    ruleFields.before(el('label', { class: 'check-row full' }, rulesCheck, 'Kural listesini seçili oturumlara uygula'));
+    ruleFields.before(el('label', { class: 'check-row full' }, rulesCheck, tx('Kural listesini seçili oturumlara uygula')));
     for (const [key, node] of Object.entries(f)) {
       const label = Object.values(pages).flatMap((p) => [...p.node.querySelectorAll('label[for]')]).find((l) => l.htmlFor === node.id);
       if (!label) continue;
-      const box = check(false); box.setAttribute('aria-label', `${label.textContent} alanını uygula`);
+      const box = check(false); box.setAttribute('aria-label', `${label.textContent}${tx(" alanını uygula")}`);
       box.addEventListener('change', () => { if (box.checked) bulkApplied.add(key); else bulkApplied.delete(key); }); bulkChecks.set(key, box);
       const group = el('div', { class: label.classList.contains('full') ? 'property-label full' : 'property-label' });
       label.replaceWith(group); group.append(box, label);
     }
     for (const [key, node] of Object.entries(options)) if (node.bulkLabel) {
-      const box = check(false); box.setAttribute('aria-label', `${node.bulkLabel} alanını uygula`);
+      const box = check(false); box.setAttribute('aria-label', `${node.bulkLabel}${tx(" alanını uygula")}`);
       box.addEventListener('change', () => { if (box.checked) bulkApplied.add(key); else bulkApplied.delete(key); }); bulkChecks.set(key, box);
       const owner = key === 'forwards' ? pages.tunnels.node : key.endsWith('_algs') ? pages.ssh.node : pages.appearance.node;
-      owner.prepend(el('label', { class: 'check-row full' }, box, `${node.bulkLabel} ayarını uygula`));
+      owner.prepend(el('label', { class: 'check-row full' }, box, `${node.bulkLabel}${tx(" ayarını uygula")}`));
     }
   }
-  const nav = el('nav', { class: 'props-nav', 'aria-label': 'Oturum ayarları' });
+  const nav = el('nav', { class: 'props-nav', 'aria-label': tx('Oturum ayarları') });
   const panel = el('div', { class: 'props-panel' });
   const groups = new Map();
   function show(key) {
@@ -458,17 +459,17 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   show(initial);
   async function save(connectAfter = false) {
     const opts = Object.fromEntries(Object.entries(options).map(([k,v]) => [k, read(v)]));
-    if (Object.values(f).some((node) => node instanceof HTMLInputElement && !node.disabled && !node.checkValidity())) { toast('Lütfen sayı ve alan sınırlarını kontrol edin.', 'warn'); return false; }
+    if (Object.values(f).some((node) => node instanceof HTMLInputElement && !node.disabled && !node.checkValidity())) { toast(tx('Lütfen sayı ve alan sınırlarını kontrol edin.'), 'warn'); return false; }
     if (useProfile.checked && !opts.auth_profile_id && (!bulk || bulkApplied.has('auth_profile_id'))) {
-      show('auth'); profileSelect.focus(); toast('Bir ortak kimlik profili seçin.', 'warn'); return false;
+      show('auth'); profileSelect.focus(); toast(tx('Bir ortak kimlik profili seçin.'), 'warn'); return false;
     }
     if (bulk) {
       if (bulkApplied.has('host_key_policy') && !policySelect.value) {
-        show('ssh'); policySelect.focus(); toast('Bir SSH sunucu anahtarı davranışı seçin.', 'warn'); return false;
+        show('ssh'); policySelect.focus(); toast(tx('Bir SSH sunucu anahtarı davranışı seçin.'), 'warn'); return false;
       }
       for (const input of [rulesEnabled, scriptEnabled]) {
         if (input.indeterminate && bulkApplied.has(input.id.slice(prefix.length))) {
-          show('login'); input.focus(); toast('Uygulanacak seçeneği açın veya kapatın.', 'warn'); return false;
+          show('login'); input.focus(); toast(tx('Uygulanacak seçeneği açın veya kapatın.'), 'warn'); return false;
         }
       }
       const patch = { ...(bulkScope || { ids: bulkIds }), action: 'update', options: {} };
@@ -481,13 +482,13 @@ export async function openSessionProperties(app, session, { folderId = null, pre
       if (bulkApplied.has('login_script_parameters')) patch.login_script_parameters = f.login_script_parameters.value;
       if (bulkApplied.has('login_rules')) patch.login_rules = rules.value();
       if (f.password.value && !f.password.matches(':disabled')) patch.password = f.password.value;
-      if (!Object.keys(patch.options).length && Object.keys(patch).every((k) => ['ids','folder_ids','all_sessions','action','options'].includes(k))) { toast('Henüz bir alan değiştirilmedi.', 'info'); return false; }
+      if (!Object.keys(patch.options).length && Object.keys(patch).every((k) => ['ids','folder_ids','all_sessions','action','options'].includes(k))) { toast(tx('Henüz bir alan değiştirilmedi.'), 'info'); return false; }
       const count = bulkIds.length;
-      if (!(await confirmDialog(`${count} oturuma yalnız değiştirdiğiniz ayarlar uygulansın mı?`, { okLabel: 'Uygula' }))) return false;
-      const r = await post('/api/sessions/bulk', patch); toast(`${r.count} oturum güncellendi.`, 'ok');
+      if (!(await confirmDialog(`${count}${tx(" oturuma yalnız değiştirdiğiniz ayarlar uygulansın mı?")}`, { okLabel: tx('Uygula') }))) return false;
+      const r = await post('/api/sessions/bulk', patch); toast(`${r.count}${tx(" oturum güncellendi.")}`, 'ok');
     } else {
-      if (!f.host.value.trim()) { show('connection'); f.host.focus(); toast('Ana makine zorunludur.', 'warn'); return false; }
-      if (!opts.auth_profile_id && !opts.ask_auth_profile && f.auth_method.value === 'publickey' && !f.key_id.value) { show('auth'); toast('Bir kullanıcı anahtarı seçin.', 'warn'); return false; }
+      if (!f.host.value.trim()) { show('connection'); f.host.focus(); toast(tx('Ana makine zorunludur.'), 'warn'); return false; }
+      if (!opts.auth_profile_id && !opts.ask_auth_profile && f.auth_method.value === 'publickey' && !f.key_id.value) { show('auth'); toast(tx('Bir kullanıcı anahtarı seçin.'), 'warn'); return false; }
       const body = { name: f.name.value.trim() || f.host.value.trim(), host: f.host.value.trim(), port: read(f.port), folder_id: f.folder_id.value || null,
         description: f.description.value, jump_session_id: f.jump_session_id.value || null,
         ...chosenScript,
@@ -498,21 +499,21 @@ export async function openSessionProperties(app, session, { folderId = null, pre
         clear_password: f.clear_password.checked, key_id: f.key_id.value || null,
       });
       const saved = session ? await put(`/api/sessions/${s.id}`, body) : await post('/api/sessions', body);
-      toast('Oturum özellikleri kaydedildi.', 'ok');
+      toast(tx('Oturum özellikleri kaydedildi.'), 'ok');
       if (connectAfter) app.openSession(saved);
     }
     await app.reloadTree();
     app.syncSessionTextStyles(bulk ? bulkIds : session ? [s.id] : []);
     return true;
   }
-  const dialog = openDialog({ title: bulk ? `${folderName || 'Seçili Oturumlar'} — Özellikler (${bulkIds.length})` : session ? `${s.name} — Özellikler` : 'Yeni SSH Bağlantısı',
+  const dialog = openDialog({ title: bulk ? `${folderName || tx('Seçili Oturumlar')}${tx(" — Özellikler (")}${bulkIds.length})` : session ? `${s.name}${tx(" — Özellikler")}` : tx('Yeni SSH Bağlantısı'),
     icon: 'props', width: 1000, body: el('div', { class: 'props session-properties' }, nav, panel),
-    footLeft: session ? el('span', {}, `Son bağlantı: ${fmtDate(s.last_connected_at)}`) : !bulk && openSerial
+    footLeft: session ? el('span', {}, `${tx("Son bağlantı: ")}${fmtDate(s.last_connected_at)}`) : !bulk && openSerial
       ? el('button', { class: 'btn', type: 'button', onclick: async () => {
         await dialog.close();
         await openSerial();
-      } }, icon('link'), 'Seri port (COM)…') : null,
-    buttons: [...(!session && !bulk ? [{ label: 'Bağlan', icon: 'connect', onClick: () => save(true) }] : []), { label: 'İptal' }, { label: bulk ? 'Uygula' : 'Tamam', primary: true, onClick: () => save() }],
+      } }, icon('link'), tx('Seri port (COM)…')) : null,
+    buttons: [...(!session && !bulk ? [{ label: tx('Bağlan'), icon: 'connect', onClick: () => save(true) }] : []), { label: tx('İptal') }, { label: bulk ? tx('Uygula') : tx('Tamam'), primary: true, onClick: () => save() }],
   });
   dialog.body.style.padding = '0';
 }

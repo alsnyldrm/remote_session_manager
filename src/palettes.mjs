@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_PALETTES, PALETTE_STYLES } from '../renderer/static/js/palette-data.js';
 import { requireValue } from './errors.mjs';
@@ -15,7 +16,7 @@ export function palettesOf(space) {
 }
 
 function paletteData(id, value) {
-  const error = 'Renk paleti geçersiz.';
+  const error = tx('Renk paleti geçersiz.');
   requireValue(value && validPaletteId(id) && typeof value.name === 'string'
     && value.name.trim() && value.name.length <= 100 && !value.name.includes('\0')
     && Object.hasOwn(PALETTE_STYLES, value.style), error);
@@ -28,32 +29,32 @@ function paletteData(id, value) {
 }
 
 export function validatePalettes(space) {
-  requireValue(space.glass_palettes_added == null || typeof space.glass_palettes_added === 'boolean', 'Renk paleti listesi geçersiz.');
+  requireValue(space.glass_palettes_added == null || typeof space.glass_palettes_added === 'boolean', tx('Renk paleti listesi geçersiz.'));
   if (space.palettes === undefined) return;
-  requireValue(Array.isArray(space.palettes) && space.palettes.length <= limit, 'Renk paleti listesi geçersiz.');
+  requireValue(Array.isArray(space.palettes) && space.palettes.length <= limit, tx('Renk paleti listesi geçersiz.'));
   const ids = new Set();
   for (const row of space.palettes) {
     paletteData(row?.id, row);
-    requireValue(!ids.has(row.id), 'Renk paleti kimliği yineleniyor.');
+    requireValue(!ids.has(row.id), tx('Renk paleti kimliği yineleniyor.'));
     ids.add(row.id);
   }
-  requireValue(palettesOf(space).length <= limit, 'Renk paleti listesi geçersiz.');
+  requireValue(palettesOf(space).length <= limit, tx('Renk paleti listesi geçersiz.'));
 }
 
 export function paletteOperation(doc, method, id, body) {
   const rows = structuredClone(palettesOf(doc.space));
   if (method === 'POST' && !id) {
-    requireValue(rows.length < limit, `En fazla ${limit} renk paleti saklanabilir.`);
+    requireValue(rows.length < limit, `${tx("En fazla ")}${limit}${tx(" renk paleti saklanabilir.")}`);
     rows.push(paletteData(randomUUID(), body));
   } else {
     const i = rows.findIndex((row) => row.id === id);
-    requireValue(i >= 0, 'Renk paleti bulunamadı.', 404);
+    requireValue(i >= 0, tx('Renk paleti bulunamadı.'), 404);
     if (method === 'PUT') rows[i] = paletteData(id, body);
     else if (method === 'DELETE') {
       rows.splice(i, 1);
       if (doc.profile.prefs.ui_palette === id) delete doc.profile.prefs.ui_palette;
       for (const conn of doc.space.connections) if (conn.palette_id === id) delete conn.palette_id;
-    } else requireValue(false, 'Renk paleti işlemi geçersiz.');
+    } else requireValue(false, tx('Renk paleti işlemi geçersiz.'));
   }
   doc.space.palettes = rows;
   doc.space.glass_palettes_added = true;
@@ -71,7 +72,7 @@ export function mergePalettes(space, incoming) {
       changed = true;
     }
   }
-  requireValue(result.size <= limit, `Aktarılan renk paletleri ${limit} kayıt sınırını aşıyor.`);
+  requireValue(result.size <= limit, `${tx("Aktarılan renk paletleri ")}${limit}${tx(" kayıt sınırını aşıyor.")}`);
   if (changed) {
     space.palettes = [...result.values()];
     space.glass_palettes_added = true;

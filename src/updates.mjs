@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, open, rm } from 'node:fs/promises';
@@ -21,11 +22,11 @@ const NSIS_HEADER = Buffer.concat([Buffer.from('efbeadde', 'hex'), Buffer.from('
 const PRODUCT_NAME = 'Remote Session Manager';
 
 export function githubRepository(value) {
-  requireValue(typeof value === 'string' && value.length < 240, 'GitHub deposunu SAHİP/DEPO olarak girin.');
+  requireValue(typeof value === 'string' && value.length < 240, tx('GitHub deposunu SAHİP/DEPO olarak girin.'));
   const repo = value.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\/$/, '');
   const [owner, name] = repo.split('/');
   requireValue(/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9._-]{1,100}$/i.test(repo)
-    && name !== '.' && name !== '..', 'GitHub deposunu SAHİP/DEPO olarak girin.');
+    && name !== '.' && name !== '..', tx('GitHub deposunu SAHİP/DEPO olarak girin.'));
   return owner + '/' + name;
 }
 
@@ -34,11 +35,11 @@ function updateChannel(input) {
   const pem = input.publicKey;
   requireValue(typeof pem === 'string' && pem.length < 1024
     && /^-----BEGIN PUBLIC KEY-----[\r\n]+[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$/.test(pem.trim()),
-  'Ed25519 ortak anahtarını PUBLIC KEY satırlarıyla birlikte girin.');
+  tx('Ed25519 ortak anahtarını PUBLIC KEY satırlarıyla birlikte girin.'));
   let key;
   try { key = createPublicKey(pem.trim()); }
-  catch { throw new UserError(400, 'Ed25519 ortak anahtarı okunamadı.'); }
-  requireValue(key.asymmetricKeyType === 'ed25519', 'Ed25519 ortak anahtarı gerekli.');
+  catch { throw new UserError(400, tx('Ed25519 ortak anahtarı okunamadı.')); }
+  requireValue(key.asymmetricKeyType === 'ed25519', tx('Ed25519 ortak anahtarı gerekli.'));
   return { repository, key, private: input.private === true };
 }
 
@@ -53,36 +54,36 @@ export function releaseInfo(release, repository) {
   requireValue(release?.format === 1 && typeof release.version === 'string' && VERSION.test(release.version)
     && release.platform === 'win32' && release.arch === 'x64'
     && typeof release.repository === 'string' && release.repository.toLowerCase() === repository.toLowerCase(),
-  'Güncelleme bildiriminin sürümü, hedefi veya GitHub deposu geçersiz.');
+  tx('Güncelleme bildiriminin sürümü, hedefi veya GitHub deposu geçersiz.'));
   const filename = installerName(release.version);
   const asset = release.installer;
   requireValue(asset?.name === filename && typeof asset.sha256 === 'string' && /^[a-f0-9]{64}$/.test(asset.sha256)
     && Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= INSTALLER_LIMIT,
-  'Kurulum dosyasının adı, boyutu veya özeti geçersiz.');
+  tx('Kurulum dosyasının adı, boyutu veya özeti geçersiz.'));
   const changes = release.changes ?? [];
   requireValue(Array.isArray(changes) && changes.length <= 10
     && changes.every((line) => typeof line === 'string' && line.trim() && line.length <= 300 && !/[\x00-\x1f\x7f]/.test(line)),
-  'İmzalı sürüm notları geçersiz.');
+  tx('İmzalı sürüm notları geçersiz.'));
   return { version: release.version, size: asset.size, sha256: asset.sha256, changes,
     url: new URL(repository + '/releases/download/v' + release.version + '/' + filename, GITHUB + '/') };
 }
 
 function base64(value) {
   requireValue(typeof value === 'string' && value.length > 0 && value.length % 4 === 0
-    && /^[a-z0-9+/]+={0,2}$/i.test(value), 'Güncelleme imza biçimi geçersiz.');
+    && /^[a-z0-9+/]+={0,2}$/i.test(value), tx('Güncelleme imza biçimi geçersiz.'));
   return Buffer.from(value, 'base64');
 }
 
 function verifiedRelease(bytes, { key, repository }) {
-  const envelope = json(bytes, 'Güncelleme bildirimi okunamadı.');
+  const envelope = json(bytes, tx('Güncelleme bildirimi okunamadı.'));
   const payload = base64(envelope?.payload);
   const signature = base64(envelope?.signature);
-  requireValue(signature.length === 64 && verify(null, payload, key, signature), 'Güncelleme bildiriminin imzası doğrulanamadı.');
-  return releaseInfo(json(payload, 'İmzalı güncelleme bildirimi okunamadı.'), repository);
+  requireValue(signature.length === 64 && verify(null, payload, key, signature), tx('Güncelleme bildiriminin imzası doğrulanamadı.'));
+  return releaseInfo(json(payload, tx('İmzalı güncelleme bildirimi okunamadı.')), repository);
 }
 
 function newerVersion(version, current) {
-  requireValue(VERSION.test(current), 'Kurulu sürüm bilgisi geçersiz.');
+  requireValue(VERSION.test(current), tx('Kurulu sürüm bilgisi geçersiz.'));
   const next = version.split('.').map(Number), existing = current.split('.').map(Number);
   for (const [index, part] of next.entries()) if (part !== existing[index]) return part > existing[index];
   return false;
@@ -105,7 +106,7 @@ export async function requestGithub(url, { repository, accessToken, accept = 'ap
       && /^(?:latest|assets\/[1-9]\d{0,15})$/.test(pathname.slice(apiReleases.length));
     requireValue(url.protocol === 'https:' && !url.username && !url.password && !url.hash && !url.port
       && ((api && accessToken) || (url.origin === GITHUB && pathname.startsWith(releases) && !url.search)
-        || ASSET_HOSTS.has(url.hostname)), 'Güncelleme adresi GitHub yayın kanalıyla eşleşmiyor.');
+        || ASSET_HOSTS.has(url.hostname)), tx('Güncelleme adresi GitHub yayın kanalıyla eşleşmiyor.'));
     const headers = { accept, 'user-agent': PRODUCT_NAME };
     if (api) {
       headers.authorization = 'Bearer ' + accessToken;
@@ -120,11 +121,11 @@ export async function requestGithub(url, { repository, accessToken, accept = 'ap
       url = new URL(response.headers.location, url);
       continue;
     }
-    if (api && code === 401) throw new UserError(401, 'GitHub erişim anahtarı geçersiz veya süresi dolmuş.');
-    if (api && code === 403) throw new UserError(403, 'GitHub yayına erişimi reddetti. Anahtarın depo erişimini ve Contents okuma yetkisini kontrol edin.');
-    throw new UserError(502, 'GitHub yayın kanalı HTTP ' + code + ' yanıtı verdi.');
+    if (api && code === 401) throw new UserError(401, tx('GitHub erişim anahtarı geçersiz veya süresi dolmuş.'));
+    if (api && code === 403) throw new UserError(403, tx('GitHub yayına erişimi reddetti. Anahtarın depo erişimini ve Contents okuma yetkisini kontrol edin.'));
+    throw new UserError(502, tx('GitHub yayın kanalı HTTP ') + code + tx(' yanıtı verdi.'));
   }
-  throw new UserError(502, 'Güncelleme adresi çok fazla yönlendirildi.');
+  throw new UserError(502, tx('Güncelleme adresi çok fazla yönlendirildi.'));
 }
 
 async function readBody(response, limit, tooLarge) {
@@ -143,7 +144,7 @@ async function readBody(response, limit, tooLarge) {
 function releaseAsset(repository, assets, name) {
   const asset = assets.find((entry) => entry?.name === name && entry.state === 'uploaded');
   if (!asset) return null;
-  requireValue(Number.isSafeInteger(asset.id) && asset.id > 0, 'GitHub yayın eki geçersiz.');
+  requireValue(Number.isSafeInteger(asset.id) && asset.id > 0, tx('GitHub yayın eki geçersiz.'));
   return new URL(`/repos/${repository}/releases/assets/${asset.id}`, GITHUB_API);
 }
 
@@ -170,7 +171,7 @@ export async function validateInstaller(file, version) {
       // The NSIS launcher can be x86 even when its packaged application is x64.
       && [0x014c, 0x8664].includes(bytes.readUInt16LE(headerOffset + 4)) && bytes.includes(NSIS_HEADER)
       && hasVersionField(bytes, 'ProductName', PRODUCT_NAME) && hasVersionField(bytes, 'ProductVersion', version),
-    'İndirilen dosya beklenen Remote Session Manager kurucusu değil.');
+    tx('İndirilen dosya beklenen Remote Session Manager kurucusu değil.'));
   } finally { await handle.close(); }
 }
 
@@ -192,7 +193,7 @@ export class Updates {
   }
 
   async operation(guard, run) {
-    requireValue(!this.active, 'Güncelleme işlemi sürüyor.', 409);
+    requireValue(!this.active, tx('Güncelleme işlemi sürüyor.'), 409);
     const active = new AbortController();
     this.active = active;
     const check = () => {
@@ -204,11 +205,11 @@ export class Updates {
       return await run(check, active.signal);
     } catch (error) {
       if (error instanceof UserError) throw error;
-      if (active.signal.aborted) throw new UserError(409, 'Güncelleme işlemi durduruldu.');
+      if (active.signal.aborted) throw new UserError(409, tx('Güncelleme işlemi durduruldu.'));
       if (error?.name === 'TimeoutError' || error?.cause?.name === 'TimeoutError') {
-        throw new UserError(408, 'GitHub yayın kanalı zamanında yanıt vermedi.');
+        throw new UserError(408, tx('GitHub yayın kanalı zamanında yanıt vermedi.'));
       }
-      throw new UserError(502, 'GitHub yayın kanalına veya yerel indirme alanına erişilemedi.');
+      throw new UserError(502, tx('GitHub yayın kanalına veya yerel indirme alanına erişilemedi.'));
     } finally {
       this.active = null;
     }
@@ -231,10 +232,10 @@ export class Updates {
           { ...options, accept: 'application/vnd.github+json', canBeMissing: true });
         check();
         if (!latest) return { state: 'private-missing' };
-        metadata = json(await readBody(latest, RELEASE_LIMIT, 'GitHub yayın bilgisi çok büyük.'), 'GitHub yayın bilgisi okunamadı.');
+        metadata = json(await readBody(latest, RELEASE_LIMIT, tx('GitHub yayın bilgisi çok büyük.')), tx('GitHub yayın bilgisi okunamadı.'));
         check();
         requireValue(Array.isArray(metadata?.assets) && typeof metadata.tag_name === 'string' && !metadata.draft && !metadata.prerelease,
-          'GitHub kararlı yayın bilgisi geçersiz.');
+          tx('GitHub kararlı yayın bilgisi geçersiz.'));
         const url = releaseAsset(repository, metadata.assets, 'manifest.json');
         if (!url) return { state: 'missing' };
         manifest = await this.transport(url, options);
@@ -243,16 +244,16 @@ export class Updates {
         manifest = await this.transport(url, { ...options, accept: 'application/json', canBeMissing: true });
       }
       const release = manifest
-        ? verifiedRelease(await readBody(manifest, MANIFEST_LIMIT, 'Güncelleme bildirimi çok büyük.'), this.channel) : null;
+        ? verifiedRelease(await readBody(manifest, MANIFEST_LIMIT, tx('Güncelleme bildirimi çok büyük.')), this.channel) : null;
       check();
       if (!release) return { state: 'missing' };
       if (metadata) {
-        requireValue(metadata.tag_name === 'v' + release.version, 'GitHub yayın etiketi imzalı sürümle eşleşmiyor.');
+        requireValue(metadata.tag_name === 'v' + release.version, tx('GitHub yayın etiketi imzalı sürümle eşleşmiyor.'));
       }
       if (!newerVersion(release.version, this.version)) return { state: 'current' };
       if (metadata) {
         release.url = releaseAsset(repository, metadata.assets, installerName(release.version));
-        requireValue(release.url, 'İmzalı bildirimin belirttiği Windows kurucusu GitHub yayınında bulunamadı.');
+        requireValue(release.url, tx('İmzalı bildirimin belirttiği Windows kurucusu GitHub yayınında bulunamadı.'));
       }
       const id = randomUUID();
       this.offer = { id, release };
@@ -267,7 +268,7 @@ export class Updates {
   approve(id, guard, progress = () => {}, vaultKey) {
     return this.operation(guard, async (check, active) => {
       const offer = this.offer;
-      requireValue(offer && offer.id === id && this.launch, 'Güncelleme onayı geçersiz veya süresi doldu.', 409);
+      requireValue(offer && offer.id === id && this.launch, tx('Güncelleme onayı geçersiz veya süresi doldu.'), 409);
       this.offer = null;
       progress({ phase: 'download', percent: 0 });
       await this.install(offer.release, {
@@ -281,10 +282,10 @@ export class Updates {
   async requestInstaller(url, { guard, signal, vaultKey }) {
     const { accessToken, needsUnlock, unreadable } = await this.access.token(guard, vaultKey);
     if (this.channel.private && !accessToken) {
-      if (needsUnlock) throw new UserError(423, 'Eski güncelleme yetkisini aktarmak için kasayı açıp yeniden denetleyin.');
+      if (needsUnlock) throw new UserError(423, tx('Eski güncelleme yetkisini aktarmak için kasayı açıp yeniden denetleyin.'));
       throw new UserError(409, unreadable
-        ? 'Kayıtlı GitHub güncelleme yetkisi bu Windows hesabında açılamadı. Cihaz erişimini yeniden hazırlayın.'
-        : 'Bu cihaz için güncelleme erişimi hazırlanmalı. Kurulum yöneticisine başvurun.');
+        ? tx('Kayıtlı GitHub güncelleme yetkisi bu Windows hesabında açılamadı. Cihaz erişimini yeniden hazırlayın.')
+        : tx('Bu cihaz için güncelleme erişimi hazırlanmalı. Kurulum yöneticisine başvurun.'));
     }
     signal.throwIfAborted();
     return this.transport(url, { repository: this.channel.repository, accessToken, signal });
@@ -300,14 +301,14 @@ export class Updates {
       const response = await this.requestInstaller(release.url, { guard, signal, vaultKey });
       try {
         if (response.headers['content-length'] !== undefined) {
-          requireValue(Number(response.headers['content-length']) === release.size, 'Kurucu boyutu imzalı bildirimle eşleşmiyor.');
+          requireValue(Number(response.headers['content-length']) === release.size, tx('Kurucu boyutu imzalı bildirimle eşleşmiyor.'));
         }
         let received = 0, lastPercent = 0;
         const hash = createHash('sha256');
         const verifyBytes = new Transform({ transform(chunk, _encoding, callback) {
           try {
             received += chunk.length;
-            requireValue(received <= release.size, 'Kurucu imzalı boyut sınırını aşıyor.');
+            requireValue(received <= release.size, tx('Kurucu imzalı boyut sınırını aşıyor.'));
             hash.update(chunk);
             const percent = Math.floor(received * 100 / release.size);
             if (percent !== lastPercent) { lastPercent = percent; progress({ phase: 'download', percent }); }
@@ -315,7 +316,7 @@ export class Updates {
           } catch (error) { callback(error); }
         } });
         await pipeline(response, verifyBytes, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal });
-        requireValue(received === release.size && hash.digest('hex') === release.sha256, 'Kurulum dosyasının bütünlüğü doğrulanamadı.');
+        requireValue(received === release.size && hash.digest('hex') === release.sha256, tx('Kurulum dosyasının bütünlüğü doğrulanamadı.'));
       } finally { response.destroy(); }
       await validateInstaller(target, release.version);
       signal.throwIfAborted();

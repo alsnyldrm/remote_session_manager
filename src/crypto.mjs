@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
@@ -21,7 +22,7 @@ function encryptAes(key, message, aad) {
 }
 
 function decryptAes(key, message, aad) {
-  if (message.length < 28) throw new Error('Şifreli veri eksik.');
+  if (message.length < 28) throw new Error(tx('Şifreli veri eksik.'));
   const decipher = createDecipheriv(AES, key, message.subarray(0, 12), { authTagLength: 16 });
   decipher.setAuthTag(message.subarray(-16));
   decipher.setAAD(aad);
@@ -50,7 +51,7 @@ export function seal(root, context, message) {
 
 export function open(root, context, envelope) {
   if (envelope.length < 100 || !envelope.subarray(0, MAGIC.length).equals(MAGIC)) {
-    throw new Error('Şifreli dosya biçimi geçersiz.');
+    throw new Error(tx('Şifreli dosya biçimi geçersiz.'));
   }
   const aad = Buffer.concat([MAGIC, Buffer.from(context, 'utf8')]);
   const salsa = subkey(root, 'xsalsa20-poly1305', context);
@@ -61,7 +62,7 @@ export function open(root, context, envelope) {
     const inner = chacha20poly1305(chacha, middle.subarray(0, 12), aad).decrypt(middle.subarray(12));
     const nonceSize = nacl.secretbox.nonceLength;
     const clear = nacl.secretbox.open(inner.subarray(nonceSize), inner.subarray(0, nonceSize), salsa);
-    if (clear === null) throw new Error('Şifreli veri doğrulanamadı.');
+    if (clear === null) throw new Error(tx('Şifreli veri doğrulanamadı.'));
     const result = Buffer.from(clear);
     clear.fill(0);
     return result;
@@ -103,10 +104,10 @@ function argon2(bytes, salt) {
         const digest = Buffer.from(result);
         result.fill(0);
         resolve(digest);
-      } else reject(new Error('Anahtar türetilemedi.'));
+      } else reject(new Error(tx('Anahtar türetilemedi.')));
     });
-    worker.once('error', () => reject(new Error('Anahtar türetilemedi.')));
-    worker.once('exit', (code) => { if (code !== 0) reject(new Error('Anahtar işlemi sonlandı.')); });
+    worker.once('error', () => reject(new Error(tx('Anahtar türetilemedi.'))));
+    worker.once('exit', (code) => { if (code !== 0) reject(new Error(tx('Anahtar işlemi sonlandı.'))); });
   });
 }
 

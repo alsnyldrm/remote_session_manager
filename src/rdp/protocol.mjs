@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { isIP } from 'node:net';
 import { account } from './credssp.mjs';
 import { Reader, RdpError, asn, asnUInt, be16, bytes, concat, integer, le16, le32, packetCheck, perLength, tlv, tpkt, x224 } from './wire.mjs';
@@ -16,12 +17,12 @@ const NSCODEC_GUID = Buffer.from('b91b8dca0f004f15589fae2d1a87e2d6', 'hex');
 const X224_PREFIX = bytes(2, 0xf0, 0x80);
 const GCC_OID = bytes(0, 5, 0, 0x14, 0x7c, 0, 1);
 const MCS_RESULT = new Map([
-  [1, 'Sunucu TLS gerektiriyor.'],
-  [2, 'Sunucu TLS sunmuyor.'],
-  [3, 'Sunucunun TLS sertifikası yok.'],
-  [4, 'Sunucunun güvenlik protokolü bu bağlantıyla uyumlu değil.'],
-  [5, 'Sunucu NLA gerektiriyor. Bağlantı özelliklerinde Otomatik veya NLA seçin.'],
-  [6, 'Sunucu desteklenmeyen bir TLS istemci kimlik doğrulaması gerektiriyor.'],
+  [1, tx('Sunucu TLS gerektiriyor.')],
+  [2, tx('Sunucu TLS sunmuyor.')],
+  [3, tx('Sunucunun TLS sertifikası yok.')],
+  [4, tx('Sunucunun güvenlik protokolü bu bağlantıyla uyumlu değil.')],
+  [5, tx('Sunucu NLA gerektiriyor. Bağlantı özelliklerinde Otomatik veya NLA seçin.')],
+  [6, tx('Sunucu desteklenmeyen bir TLS istemci kimlik doğrulaması gerektiriyor.')],
 ]);
 const KEYBOARD = {
   'tr-tr-qwerty': 0x041f, 'en-us-qwerty': 0x0409, 'en-gb-qwerty': 0x0809, 'de-de-qwertz': 0x0407,
@@ -50,12 +51,12 @@ export function monitorMetrics(width, height, scale) {
 }
 
 export function validateSize(width, height) {
-  packetCheck(width > 0 && width <= 4096 && height > 0 && height <= 4096, 'Sunucunun masaüstü boyutu sınır dışında.');
+  packetCheck(width > 0 && width <= 4096 && height > 0 && height <= 4096, tx('Sunucunun masaüstü boyutu sınır dışında.'));
 }
 
 export function negotiation(mode) {
   const allowed = SECURITY_MODES[mode];
-  packetCheck(allowed, 'Bu bağlantı için Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.');
+  packetCheck(allowed, tx('Bu bağlantı için Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.'));
   // MS-RDPBCGR requires PROTOCOL_SSL alongside HYBRID, and HYBRID alongside HYBRID_EX.
   const requested = mode === 'tls' ? PROTOCOL.TLS : PROTOCOL.TLS | PROTOCOL.NLA | PROTOCOL.NLA_EXT;
   const packet = tpkt(concat(bytes(14, 0xe0), Buffer.alloc(5), bytes(1, 0), le16(8), le32(requested)));
@@ -64,15 +65,15 @@ export function negotiation(mode) {
 
 export function parseNegotiation(data, allowed) {
   const reader = new Reader(data);
-  packetCheck(reader.u8() === data.length - 1 && reader.u8() === 0xd0, 'Sunucu RDP bağlantısı müzakeresine yanıt vermedi.');
+  packetCheck(reader.u8() === data.length - 1 && reader.u8() === 0xd0, tx('Sunucu RDP bağlantısı müzakeresine yanıt vermedi.'));
   reader.take(5);
-  if (!reader.left) throw new RdpError('Sunucu yalnızca standart RDP güvenliği sunuyor.');
+  if (!reader.left) throw new RdpError(tx('Sunucu yalnızca standart RDP güvenliği sunuyor.'));
   const type = reader.u8();
   reader.u8();
   packetCheck(reader.u16() === 8 && reader.left === 4);
   const code = reader.u32();
-  if (type === 3) throw new RdpError(MCS_RESULT.get(code) ?? 'Sunucu RDP güvenlik müzakeresini reddetti.', code);
-  packetCheck(type === 2 && allowed.includes(code), 'Sunucunun seçtiği güvenlik protokolü bağlantı ayarıyla uyumlu değil.');
+  if (type === 3) throw new RdpError(MCS_RESULT.get(code) ?? tx('Sunucu RDP güvenlik müzakeresini reddetti.'), code);
+  packetCheck(type === 2 && allowed.includes(code), tx('Sunucunun seçtiği güvenlik protokolü bağlantı ayarıyla uyumlu değil.'));
   return code;
 }
 
@@ -127,7 +128,7 @@ export function connectInitial(options, size, selected, channels) {
 }
 
 export function mcsData(data) {
-  packetCheck(data.subarray(0, 3).equals(X224_PREFIX), 'X.224 RDP başlığı geçersiz.');
+  packetCheck(data.subarray(0, 3).equals(X224_PREFIX), tx('X.224 RDP başlığı geçersiz.'));
   return new Reader(data.subarray(3));
 }
 
@@ -135,7 +136,7 @@ export function parseConnectResponse(frame, requested, names) {
   const outer = mcsData(frame);
   const response = asn(outer, bytes(0x7f, 0x66));
   const result = asnUInt(response, 0x0a);
-  if (result !== 0) throw new RdpError('Sunucu MCS oturum kurulumunu reddetti.', result);
+  if (result !== 0) throw new RdpError(tx('Sunucu MCS oturum kurulumunu reddetti.'), result);
   asnUInt(response);
   asn(response, 0x30);
   const gcc = asn(response, 4);
@@ -158,9 +159,9 @@ export function parseConnectResponse(frame, requested, names) {
     seen.add(type);
     if (type === 0x0c01) {
       packetCheck(block.u32() >= 0x00080001);
-      if (block.left >= 4) packetCheck(block.u32() === requested, 'Sunucu RDP güvenlik seçeneklerini doğrulamadı.');
+      if (block.left >= 4) packetCheck(block.u32() === requested, tx('Sunucu RDP güvenlik seçeneklerini doğrulamadı.'));
     } else if (type === 0x0c02) {
-      packetCheck(block.u32() === 0 && block.u32() === 0 && block.left === 0, 'TLS ile RDP şifreleme ayarları uyuşmuyor.');
+      packetCheck(block.u32() === 0 && block.u32() === 0 && block.left === 0, tx('TLS ile RDP şifreleme ayarları uyuşmuyor.'));
     } else if (type === 0x0c03) {
       globalId = block.u16();
       const count = block.u16();
@@ -179,7 +180,7 @@ export async function attachChannels(socket, reader, session) {
   socket.write(x224(bytes(4, 1, 0, 1, 0))); // Erect Domain
   socket.write(x224(bytes(0x28))); // Attach User
   const attach = mcsData((await reader.frame()).data);
-  packetCheck(attach.u8() === 0x2e && attach.u8() === 0, 'Sunucu MCS kullanıcı kanalını açamadı.');
+  packetCheck(attach.u8() === 0x2e && attach.u8() === 0, tx('Sunucu MCS kullanıcı kanalını açamadı.'));
   const user = attach.be16() + USER_BASE;
   const { globalId, channels } = session;
   packetCheck(attach.left === 0 && user <= 0xffff && ![globalId, ...channels.values()].includes(user));
@@ -188,7 +189,7 @@ export async function attachChannels(socket, reader, session) {
     const join = mcsData((await reader.frame()).data);
     const type = join.u8();
     packetCheck(type === 0x3e && join.u8() === 0 && join.be16() === user - USER_BASE && join.be16() === id
-      && join.be16() === id && join.left === 0, 'Sunucu RDP veri kanalını açamadı.');
+      && join.be16() === id && join.left === 0, tx('Sunucu RDP veri kanalını açamadı.'));
   }
   return user;
 }
@@ -203,7 +204,7 @@ export function clientInfo(credentials, options, protocol, address = '') {
   else if (protocol === PROTOCOL.TLS && username && password) autoLogon = 0x08;
   const flags = 0x00010173 | (options.audio ? 0 : 0x00080000) | (options.microphone ? 0x00200000 : 0) | autoLogon;
   const logon = [domain, username, protocol === PROTOCOL.TLS ? password : '', card ? '' : options.initial_program || '', ''];
-  packetCheck(logon.every((value) => value.length <= 255), 'RDP oturum açma bilgisi veya başlangıç programı sunucunun uzunluk sınırını aşıyor.');
+  packetCheck(logon.every((value) => value.length <= 255), tx('RDP oturum açma bilgisi veya başlangıç programı sunucunun uzunluk sınırını aşıyor.'));
   const strings = logon.map((value) => Buffer.from(value + '\0', 'utf16le'));
   const clientAddress = Buffer.from((address || '0.0.0.0') + '\0', 'utf16le');
   const clientDir = Buffer.from('Remote Session Manager\0', 'utf16le');
@@ -222,12 +223,12 @@ export function sendDataFrame(user, channel, data) {
 export function readDataFrame(data) {
   const frame = mcsData(data);
   const header = frame.u8();
-  if ((header >>> 2) === 8) throw new RdpError('Sunucu uzak masaüstü bağlantısını kapattı.');
+  if ((header >>> 2) === 8) throw new RdpError(tx('Sunucu uzak masaüstü bağlantısını kapattı.'));
   packetCheck(header === 0x68);
   frame.be16(); // initiator
   const channel = frame.be16();
   const flags = frame.u8();
-  packetCheck((flags & 0x30) === 0x30, 'Sunucu desteklenmeyen bir MCS bölümlemesi gönderdi.');
+  packetCheck((flags & 0x30) === 0x30, tx('Sunucu desteklenmeyen bir MCS bölümlemesi gönderdi.'));
   const payload = frame.take(frame.perLength());
   packetCheck(frame.left === 0);
   return { channel, payload };
@@ -274,7 +275,7 @@ export function demandActive(payload, initial) {
       width = cap.u16();
       height = cap.u16();
       validateSize(width, height);
-      packetCheck([8, 15, 16, 24, 32].includes(bpp), 'Sunucu desteklenmeyen bir renk derinliği seçti.');
+      packetCheck([8, 15, 16, 24, 32].includes(bpp), tx('Sunucu desteklenmeyen bir renk derinliği seçti.'));
     } else if (type === 13) fastPointer = Boolean(cap.u16() & 0x28);
     else if (type === 28) surfaceFlags = cap.u32() & 0x42;
     else if (type === 29) {

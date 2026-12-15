@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 import { rdp } from './api.js';
 import { copyText, el, toast } from './ui.js';
 
@@ -13,7 +14,7 @@ export class RdpTab {
     this.title = connection.name;
     this.color = connection.color || '';
     this.status = 'connecting';
-    this.display = el('div', { class: 'rdp-display', tabindex: '0', 'aria-label': this.title + ' uzak masaüstü' });
+    this.display = el('div', { class: 'rdp-display', tabindex: '0', 'aria-label': this.title + tx(' uzak masaüstü') });
     this.canvas = el('canvas', { width: '1', height: '1', 'aria-hidden': 'true' });
     this.cursorCanvas = document.createElement('canvas');
     this.context = this.canvas.getContext('2d', { alpha: false });
@@ -303,8 +304,8 @@ export class RdpTab {
     this.clearCanvas();
     this.recording = this.sharing = false;
     this.setStatus('connecting');
-    this.message(this.title, this.conn.host + ':' + this.conn.port + ' bağlanıyor…',
-      [el('button', { class: 'btn', onclick: () => this.app.closeTab(this) }, 'Vazgeç')], true);
+    this.message(this.title, this.conn.host + ':' + this.conn.port + tx(' bağlanıyor…'),
+      [el('button', { class: 'btn', onclick: () => this.app.closeTab(this) }, tx('Vazgeç'))], true);
     try { await this.send('start', { connection: this.conn.id, geometry: this.geometry() }); }
     catch (error) { if (!this.dead && this.generation === last) this.fail(error.message); }
   }
@@ -313,7 +314,7 @@ export class RdpTab {
     if (this.dead || event.generation !== this.generation) return;
     if (event.type === 'connected') {
       this.remoteSize = [event.width, event.height];
-      this.security = { 1: 'TLS', 2: 'NLA', 8: 'NLA genişletilmiş' }[event.security];
+      this.security = { 1: 'TLS', 2: 'NLA', 8: tx('NLA genişletilmiş') }[event.security];
       this.setStatus('connected');
       this.overlay.hidden = true;
       this.fit();
@@ -334,9 +335,9 @@ export class RdpTab {
     } else if (event.type === 'resource-warning' && event.message) {
       toast(event.message, 'warn');
     } else if (event.type === 'clipboard-files-ready') {
-      toast('Dosya panoda. Yerel Windows masaüstüne veya Dosya Gezgini’ne yapıştırın.', 'ok');
+      toast(tx('Dosya panoda. Yerel Windows masaüstüne veya Dosya Gezgini’ne yapıştırın.'), 'ok');
     } else if (event.type === 'keyboard-unavailable') {
-      toast('Windows sistem kısayolları yakalanamadı. Oturum menüsünden kısayol gönderebilirsiniz.', 'warn');
+      toast(tx('Windows sistem kısayolları yakalanamadı. Oturum menüsünden kısayol gönderebilirsiniz.'), 'warn');
     } else if (event.type === 'display-info') {
       this.displayInfo = event.info;
       if (this.app.active === this) this.app.updateStatus();
@@ -345,17 +346,17 @@ export class RdpTab {
     } else if (event.type === 'recording') {
       this.recording = event.active;
       this.app.onTabStatus(this);
-      if (!event.active) toast(event.saved ? 'Şifreli oturum kaydı saklandı.' : 'Oturum kaydında görüntü alınamadı.', event.saved ? 'ok' : 'warn');
+      if (!event.active) toast(event.saved ? tx('Şifreli oturum kaydı saklandı.') : tx('Oturum kaydında görüntü alınamadı.'), event.saved ? 'ok' : 'warn');
     } else if (event.type === 'sharing') {
       this.sharing = event.active;
       this.app.onTabStatus(this);
-    } else if (event.type === 'share-joined') toast('İzleyici oturuma katıldı.', 'ok');
+    } else if (event.type === 'share-joined') toast(tx('İzleyici oturuma katıldı.'), 'ok');
     else if (event.type === 'operation') {
-      toast(event.operation === 'clipboard-read' ? 'Uzak panoda okunabilir metin yok veya pano kanalı hazır değil.'
-        : 'Uzak pano metni kabul etmedi veya pano kanalı henüz hazır değil.', 'warn');
+      toast(event.operation === 'clipboard-read' ? tx('Uzak panoda okunabilir metin yok veya pano kanalı hazır değil.')
+        : tx('Uzak pano metni kabul etmedi veya pano kanalı henüz hazır değil.'), 'warn');
     } else if (event.type === 'operation-ok') {
-      toast('Pano hazır. Uzak oturumda Ctrl+V ile yapıştırın.', 'ok');
-    } else if (event.type === 'clipboard-text-ready') toast('Metin yerel panoya kopyalandı.', 'ok');
+      toast(tx('Pano hazır. Uzak oturumda Ctrl+V ile yapıştırın.'), 'ok');
+    } else if (event.type === 'clipboard-text-ready') toast(tx('Metin yerel panoya kopyalandı.'), 'ok');
   }
 
   fail(message, error = true) {
@@ -366,10 +367,10 @@ export class RdpTab {
     this.stopMicrophone();
     this.security = null;
     this.setStatus('disconnected');
-    this.message(error ? 'Bağlantı kurulamadı' : 'Oturum kapandı', message, [
-      el('button', { class: 'btn primary', onclick: () => this.reconnect() }, 'Yeniden bağlan'),
-      el('button', { class: 'btn', onclick: () => this.app.editConnection(this.conn.id) }, 'Özellikler…'),
-      el('button', { class: 'btn', onclick: () => this.app.closeTab(this) }, 'Sekmeyi kapat'),
+    this.message(error ? tx('Bağlantı kurulamadı') : tx('Oturum kapandı'), message, [
+      el('button', { class: 'btn primary', onclick: () => this.reconnect() }, tx('Yeniden bağlan')),
+      el('button', { class: 'btn', onclick: () => this.app.editConnection(this.conn.id) }, tx('Özellikler…')),
+      el('button', { class: 'btn', onclick: () => this.app.closeTab(this) }, tx('Sekmeyi kapat')),
     ]);
   }
 

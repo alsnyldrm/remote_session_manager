@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 // Bölme grupları: her bölme kendi sekmelerini ve hızlı komut kümesini taşır.
 import { el, icon, showMenu, scrollTabIntoView } from './ui.js';
 import { state } from './api.js';
@@ -62,15 +63,15 @@ export class PaneLayout {
     const current = [...new Set(this.app.tabs.map((t) => t.groupId))];
     const ids = [...this.order.filter((id) => current.includes(id)), ...current.filter((id) => !this.order.includes(id))];
     return [
-      { label: 'Sağda ayrı bölmeye taşı', icon: 'tile-v', disabled: !tab || this.members(tab.groupId).length < 2, action: () => this.separate(tab, 'vertical') },
-      { label: 'Altta ayrı bölmeye taşı', icon: 'tile-h', disabled: !tab || this.members(tab.groupId).length < 2, action: () => this.separate(tab, 'horizontal') },
-      { label: 'Tüm sekmeleri yan yana', icon: 'tile-v', disabled: this.app.tabs.length < 2, action: () => this.tileAll('vertical') },
-      { label: 'Tüm sekmeleri alt alta', icon: 'tile-h', disabled: this.app.tabs.length < 2, action: () => this.tileAll('horizontal') },
-      { label: 'Tüm sekmeleri ızgarada aç', icon: 'grid', disabled: this.app.tabs.length < 2, action: () => this.tileAll('grid') },
+      { label: tx('Sağda ayrı bölmeye taşı'), icon: 'tile-v', disabled: !tab || this.members(tab.groupId).length < 2, action: () => this.separate(tab, 'vertical') },
+      { label: tx('Altta ayrı bölmeye taşı'), icon: 'tile-h', disabled: !tab || this.members(tab.groupId).length < 2, action: () => this.separate(tab, 'horizontal') },
+      { label: tx('Tüm sekmeleri yan yana'), icon: 'tile-v', disabled: this.app.tabs.length < 2, action: () => this.tileAll('vertical') },
+      { label: tx('Tüm sekmeleri alt alta'), icon: 'tile-h', disabled: this.app.tabs.length < 2, action: () => this.tileAll('horizontal') },
+      { label: tx('Tüm sekmeleri ızgarada aç'), icon: 'grid', disabled: this.app.tabs.length < 2, action: () => this.tileAll('grid') },
       ...(this.app.layout === 'tabs' ? [] : ids.filter((id) => id !== tab?.groupId).map((id) => ({
-        label: `Bölme ${ids.indexOf(id) + 1} içine taşı`, icon: 'tabs', action: () => this.move(tab.id, id),
+        label: `${tx("Bölme ")}${ids.indexOf(id) + 1}${tx(" içine taşı")}`, icon: 'tabs', action: () => this.move(tab.id, id),
       }))),
-      { label: 'Tek sekme çubuğuna dön', icon: 'tabs', disabled: this.app.layout === 'tabs', action: () => this.app.setLayout('tabs') },
+      { label: tx('Tek sekme çubuğuna dön'), icon: 'tabs', disabled: this.app.layout === 'tabs', action: () => this.app.setLayout('tabs') },
     ];
   }
 
@@ -95,7 +96,7 @@ export class PaneLayout {
     ids.forEach((id, index) => {
       let group = existing.get(id);
       if (!group) {
-        group = el('section', { class: 'terminal-group', dataset: { group: id }, 'aria-label': `Terminal bölmesi ${index + 1}` },
+        group = el('section', { class: 'terminal-group', dataset: { group: id }, 'aria-label': `${tx("Terminal bölmesi ")}${index + 1}` },
           el('div', { class: 'pane-tabs', role: 'tablist' }), el('div', { class: 'pane-content' }), el('div', { class: 'quickbar pane-quickbar' }));
         group.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-rsm-tab')) e.preventDefault(); });
         group.addEventListener('drop', (e) => { const tid = e.dataTransfer.getData('text/x-rsm-tab'); if (tid) { e.preventDefault(); e.stopPropagation(); this.move(tid, id); } });
@@ -118,10 +119,10 @@ export class PaneLayout {
           app.activate(tab);
           showMenu(e.clientX, e.clientY, app.tabMenu(tab, { header: true }));
         });
-        const close = el('button', { class: 'tb-btn sm pane-tab-close', title: `${tab.title} sekmesini kapat`, 'aria-label': `${tab.title} sekmesini kapat` }, icon('close', 'sm'));
+        const close = el('button', { class: 'tb-btn sm pane-tab-close', title: `${tab.title}${tx(" sekmesini kapat")}`, 'aria-label': `${tab.title}${tx(" sekmesini kapat")}` }, icon('close', 'sm'));
         close.addEventListener('click', () => app.closeTab(tab));
         return el('div', { class: 'pane-tab-pair', style: tab.color ? { '--tab-color': tab.color } : null }, button, close);
-      }), el('button', { class: 'tb-btn sm', title: 'Bu bölmede yeni bağlantı', onclick: () => { app.activate(this.active(id)); app.focusAddress(); } }, icon('plus', 'sm')));
+      }), el('button', { class: 'tb-btn sm', title: tx('Bu bölmede yeni bağlantı'), onclick: () => { app.activate(this.active(id)); app.focusAddress(); } }, icon('plus', 'sm')));
       header.dataset.tabs = key;
       header.querySelectorAll('.pane-tab').forEach((button) => { const selected = button.dataset.tab === active?.id; button.classList.toggle('active', selected); button.setAttribute('aria-selected', String(selected)); });
       header.scrollLeft = scrollLeft;
@@ -141,7 +142,7 @@ export class PaneLayout {
 
   splitter(first, second, layout) {
     const vertical = layout === 'vertical';
-    const handle = el('div', { class: 'pane-splitter', role: 'separator', tabindex: 0, 'aria-label': 'Bölme boyutunu değiştir', 'aria-orientation': vertical ? 'vertical' : 'horizontal' });
+    const handle = el('div', { class: 'pane-splitter', role: 'separator', tabindex: 0, 'aria-label': tx('Bölme boyutunu değiştir'), 'aria-orientation': vertical ? 'vertical' : 'horizontal' });
     const apply = (ratio) => {
       ratio = Math.max(.12, Math.min(.88, ratio));
       const sum = (this.weights.get(first) || 1) + (this.weights.get(second) || 1);

@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -13,7 +14,7 @@ export function windowsUpdateProtector(helper) {
     }, (error, result) => {
       if (error || !result.length) {
         result?.fill(0);
-        reject(new UserError(409, 'Windows, güncelleme cihaz anahtarını işleyemedi.'));
+        reject(new UserError(409, tx('Windows, güncelleme cihaz anahtarını işleyemedi.')));
         return;
       }
       resolve(result);
@@ -29,7 +30,7 @@ export function windowsUpdateProtector(helper) {
 
 export function updateToken(input) {
   const token = typeof input === 'string' ? input.trim() : '';
-  requireValue(/^[A-Za-z0-9._~-]{20,512}$/.test(token), 'Bu cihazdaki GitHub güncelleme yetkisi geçersiz.');
+  requireValue(/^[A-Za-z0-9._~-]{20,512}$/.test(token), tx('Bu cihazdaki GitHub güncelleme yetkisi geçersiz.'));
   return token;
 }
 
@@ -72,7 +73,7 @@ export class UpdateAccess {
           const wrapped = Buffer.from(current.wrappedKey, 'base64');
           if (current.format === 2) deviceKey = await this.protector.open(wrapped);
           else if (current.format === 1) deviceKey = this.openLegacy?.(wrapped);
-          requireValue(deviceKey?.length === 32, 'Güncelleme cihaz anahtarı geçersiz.');
+          requireValue(deviceKey?.length === 32, tx('Güncelleme cihaz anahtarı geçersiz.'));
           stored = updateToken(openText(deviceKey, this.context, current.sealedToken));
         } catch {
           unreadable = true;
@@ -88,7 +89,7 @@ export class UpdateAccess {
         try {
           migrated = updateToken(openText(vaultKey, 'github-releases-access/v1/' + this.repository, legacyToken));
         } catch {
-          throw new UserError(409, 'Eski güncelleme yetkisi bu kasayla açılamadı. Kurulum yöneticisine başvurun.');
+          throw new UserError(409, tx('Eski güncelleme yetkisi bu kasayla açılamadı. Kurulum yöneticisine başvurun.'));
         }
       }
       const accessToken = managed || stored || migrated;

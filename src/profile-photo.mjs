@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { open } from 'node:fs/promises';
 import { requireValue } from './errors.mjs';
 
@@ -27,9 +28,9 @@ export function photoSize(bytes) {
 
 export function validatePhoto(bytes) {
   const dimensions = photoSize(bytes);
-  requireValue(dimensions?.width && dimensions.height, 'Geçerli bir PNG veya JPEG resmi seçin.');
+  requireValue(dimensions?.width && dimensions.height, tx('Geçerli bir PNG veya JPEG resmi seçin.'));
   requireValue(dimensions.width <= 8192 && dimensions.height <= 8192 && dimensions.width * dimensions.height <= 32_000_000,
-    'Bu profil resminin çözünürlüğü çok yüksek.');
+    tx('Bu profil resminin çözünürlüğü çok yüksek.'));
   return bytes;
 }
 
@@ -37,12 +38,12 @@ export async function readPhoto(file) {
   const handle = await open(file, 'r');
   try {
     const { size } = await handle.stat();
-    requireValue(size > 0 && size <= PHOTO_LIMIT, 'Profil resmi en fazla 10 MB olmalıdır.');
+    requireValue(size > 0 && size <= PHOTO_LIMIT, tx('Profil resmi en fazla 10 MB olmalıdır.'));
     const bytes = Buffer.alloc(size);
     let offset = 0;
     while (offset < size) {
       const { bytesRead } = await handle.read(bytes, offset, size - offset, offset);
-      requireValue(bytesRead > 0, 'Profil resmi okunamadı.');
+      requireValue(bytesRead > 0, tx('Profil resmi okunamadı.'));
       offset += bytesRead;
     }
     return validatePhoto(bytes);

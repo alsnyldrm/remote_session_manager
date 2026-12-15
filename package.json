@@ -1,7 +1,7 @@
 {
   "name": "remote-session-manager",
   "productName": "Remote Session Manager",
-  "version": "1.4.37",
+  "version": "1.4.38",
   "description": "Windows için yerel, şifreli RDP ve SSH oturum yöneticisi",
   "author": "Remote Session Manager",
   "private": true,
@@ -93,8 +93,8 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerLanguages": [
-        "tr_TR",
-        "en_US"
+        "en_US",
+        "tr_TR"
       ],
       "createDesktopShortcut": "always",
       "deleteAppDataOnUninstall": false

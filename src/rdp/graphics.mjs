@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { Reader, RdpError, packetCheck } from './wire.mjs';
 import { validateSize } from './protocol.mjs';
 
@@ -98,7 +99,7 @@ export function interleaved(data, width, height, bpp) {
         break;
       }
       default:
-        throw new RdpError('RDP bitmap sıkıştırma kodu geçersiz.');
+        throw new RdpError(tx('RDP bitmap sıkıştırma kodu geçersiz.'));
     }
   }
   packetCheck(reader.left === 0);
@@ -146,7 +147,7 @@ function colorPlane(reader, width, height, rle) {
 export function planar(data, width, height) {
   const reader = new Reader(data);
   const flags = reader.u8();
-  packetCheck((flags & 0x0f) === 0, 'Sunucu müzakere edilmemiş bir RDP renk sıkıştırması kullandı.');
+  packetCheck((flags & 0x0f) === 0, tx('Sunucu müzakere edilmemiş bir RDP renk sıkıştırması kullandı.'));
   const rle = Boolean(flags & 0x10);
   if (!(flags & 0x20)) colorPlane(reader, width, height, rle);
   const red = colorPlane(reader, width, height, rle);
@@ -234,7 +235,7 @@ export class Desktop {
       for (let i = 0; i < count; i++) this.palette[i] = (reader.u8() << 16) | (reader.u8() << 8) | reader.u8();
     } else if (type === 0) {
       reader.take(2);
-      packetCheck(reader.u16() === 0, 'Sunucu müzakere edilmemiş RDP çizim komutları gönderdi.');
+      packetCheck(reader.u16() === 0, tx('Sunucu müzakere edilmemiş RDP çizim komutları gönderdi.'));
     }
   }
 
@@ -249,7 +250,7 @@ export class Desktop {
       packetCheck(width > 0 && height > 0 && width <= 4096 && height <= 4096 && right >= x && bottom >= y
         && [8, 15, 16, 24, 32].includes(bpp));
       decodedPixels += width * height;
-      packetCheck(decodedPixels <= MAX_BITMAP_PIXELS, 'RDP bitmap güncellemesi boyut sınırını aştı.');
+      packetCheck(decodedPixels <= MAX_BITMAP_PIXELS, tx('RDP bitmap güncellemesi boyut sınırını aştı.'));
       const image = new Reader(reader.take(length));
       const compressed = Boolean(flags & 1);
       if (compressed && !(flags & 0x0400)) {
@@ -390,7 +391,7 @@ export class FastPath {
       const header = reader.u8();
       const type = header & 15;
       const fragment = (header >>> 4) & 3;
-      packetCheck((header >>> 6) === 0, 'Sunucu müzakere edilmemiş RDP paket sıkıştırması kullandı.');
+      packetCheck((header >>> 6) === 0, tx('Sunucu müzakere edilmemiş RDP paket sıkıştırması kullandı.'));
       const part = reader.take(reader.u16());
       if (fragment === 0) {
         packetCheck(!this.pending);

@@ -1,3 +1,4 @@
+import { tx, language } from '../renderer/static/js/language.js';
 import dgram from 'node:dgram';
 import net from 'node:net';
 import path from 'node:path';
@@ -17,42 +18,42 @@ import { CLIPBOARD_TEXT_LIMIT } from './rdp/file-clipboard.mjs';
 const MAX_TIME = 90_000;
 const ID = /^t[1-9][0-9]{0,12}$/;
 const FINGERPRINT = /^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/;
-const STAGES = {
-  network: 'Sunucuya bağlanılıyor…',
-  negotiation: 'RDP güvenlik modu görüşülüyor…',
-  tls: 'TLS bağlantısı kuruluyor…',
-  identity: 'Sunucu sertifikası denetleniyor…',
-  nla: 'NLA kimlik doğrulaması yapılıyor…',
-  'card-nla': 'Windows penceresinde akıllı kartınızı seçip PIN’inizi girin.',
-  'card-touch': 'Windows akıllı kartı doğruluyor. Kartınız dokunma onayı istiyorsa şimdi karta dokunun.',
-  mcs: 'RDP oturum kanalları açılıyor…',
-  desktop: 'Uzak masaüstü hazırlanıyor…',
-};
+const stages = () => ({
+  network: tx('Sunucuya bağlanılıyor…'),
+  negotiation: tx('RDP güvenlik modu görüşülüyor…'),
+  tls: tx('TLS bağlantısı kuruluyor…'),
+  identity: tx('Sunucu sertifikası denetleniyor…'),
+  nla: tx('NLA kimlik doğrulaması yapılıyor…'),
+  'card-nla': tx('Windows penceresinde akıllı kartınızı seçip PIN’inizi girin.'),
+  'card-touch': tx('Windows akıllı kartı doğruluyor. Kartınız dokunma onayı istiyorsa şimdi karta dokunun.'),
+  mcs: tx('RDP oturum kanalları açılıyor…'),
+  desktop: tx('Uzak masaüstü hazırlanıyor…'),
+});
 
 function checkOptions(options) {
-  requireValue(!options.gateway_host, 'Bu RDP motoru doğrudan bağlantı kurar. RD Gateway alanını temizleyin.', 501);
-  requireValue(!options.remote_app, 'Bu sürüm masaüstü açar. Doğrudan bağlanmak için RemoteApp program alanını temizleyin.', 501);
-  requireValue(!options.multimon, 'Bu sürüm tek ekranla bağlanır. Çoklu monitör seçeneğini kapatın.', 501);
+  requireValue(!options.gateway_host, tx('Bu RDP motoru doğrudan bağlantı kurar. RD Gateway alanını temizleyin.'), 501);
+  requireValue(!options.remote_app, tx('Bu sürüm masaüstü açar. Doğrudan bağlanmak için RemoteApp program alanını temizleyin.'), 501);
+  requireValue(!options.multimon, tx('Bu sürüm tek ekranla bağlanır. Çoklu monitör seçeneğini kapatın.'), 501);
   if (options.authentication === 'smartcard' || options.smartcard) {
-    requireValue(process.platform === 'win32', 'Yerel akıllı kart yönlendirmesi Windows gerektirir.', 501);
+    requireValue(process.platform === 'win32', tx('Yerel akıllı kart yönlendirmesi Windows gerektirir.'), 501);
   }
   requireValue(['any', 'nla', 'nla-ext', 'tls'].includes(options.security),
-    'Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.', 501);
+    tx('Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.'), 501);
 }
 
 function pointerEvent(event) {
   requireValue(event && ['move', 'button', 'wheel'].includes(event.kind)
     && Number.isSafeInteger(event.x) && Number.isSafeInteger(event.y) && event.x >= 0 && event.y >= 0
-    && event.x <= 4095 && event.y <= 4095, 'Fare konumu geçersiz.');
+    && event.x <= 4095 && event.y <= 4095, tx('Fare konumu geçersiz.'));
   const { kind, x, y } = event;
   if (kind === 'button') {
     requireValue(Number.isInteger(event.button) && event.button >= 0 && event.button <= 4 && typeof event.down === 'boolean',
-      'Fare tuşu geçersiz.');
+      tx('Fare tuşu geçersiz.'));
     return { kind, x, y, button: event.button, down: event.down };
   }
   if (kind === 'wheel') {
     requireValue(Number.isInteger(event.delta) && event.delta !== 0 && event.delta >= -256 && event.delta <= 255,
-      'Fare tekerleği girdisi geçersiz.');
+      tx('Fare tekerleği girdisi geçersiz.'));
     return { kind, x, y, delta: event.delta, horizontal: event.horizontal === true };
   }
   return { kind, x, y };
@@ -73,7 +74,7 @@ async function wake(options, connection, signal) {
         } catch (error) { reject(error); }
       });
     });
-  } catch { throw new UserError(502, 'Wake-on-LAN paketi gönderilemedi. Yayın adresini ve ağı kontrol edin.'); }
+  } catch { throw new UserError(502, tx('Wake-on-LAN paketi gönderilemedi. Yayın adresini ve ağı kontrol edin.')); }
   finally { try { socket.close(); } catch { /* The socket was not bound. */ } }
   const until = Date.now() + 30_000;
   while (!signal.aborted && Date.now() < until) {
@@ -123,13 +124,13 @@ export class RdpSessions {
   begin({ id, generation, connection, geometry }) {
     const token = this.service.acquire();
     requireValue(typeof id === 'string' && ID.test(id) && Number.isSafeInteger(generation) && generation > 0 && typeof connection === 'string',
-      'Oturum tanımı geçersiz.');
+      tx('Oturum tanımı geçersiz.'));
     const details = this.service.connection(token, connection);
-    requireValue((details.protocol??'rdp')==='rdp','Bu bağlantı RDP protokolü değil.');
+    requireValue((details.protocol??'rdp')==='rdp',tx('Bu bağlantı RDP protokolü değil.'));
     checkOptions(details.options);
     const old = this.sessions.get(id);
-    requireValue(!old || generation > old.generation, 'Oturum daha güncel bir bağlantı başlattı.', 409);
-    if (old) this.end(old, 'Yeniden bağlanılıyor.');
+    requireValue(!old || generation > old.generation, tx('Oturum daha güncel bir bağlantı başlattı.'), 409);
+    if (old) this.end(old, tx('Yeniden bağlanılıyor.'));
     const row = {
       id, generation, uid: token.id, token, connection, endpoint: endpointOf(details),
       host: details.host, name: details.name, options: details.options,
@@ -138,7 +139,7 @@ export class RdpSessions {
     this.sessions.set(id, row);
     this.view({ id, generation, geometry });
     void this.launch(row, details).catch((error) => {
-      if (this.live(row)) this.end(row, error instanceof UserError ? error.message : 'JavaScript RDP oturumu açılamadı.', true);
+      if (this.live(row)) this.end(row, error instanceof UserError ? error.message : tx('JavaScript RDP oturumu açılamadı.'), true);
     });
     return { ok: true };
   }
@@ -150,7 +151,7 @@ export class RdpSessions {
     Atomics.store(row.permit, 0, 1);
     if (row.options.smartcard || row.options.authentication === 'smartcard') {
       row.pcsc = startPcscBridge(() => this.live(row) && Atomics.load(row.permit, 0) === 1, () => {
-        if (this.live(row)) this.end(row, 'Windows akıllı kart köprüsü çalıştırılamadı.', true);
+        if (this.live(row)) this.end(row, tx('Windows akıllı kart köprüsü çalıştırılamadı.'), true);
       });
     }
     const pcscPort = row.pcsc?.port;
@@ -158,21 +159,21 @@ export class RdpSessions {
       row.printer = startWindowsBridge('printer', 'RsmPrinter.exe',
         () => this.live(row) && row.authorized && Atomics.load(row.permit, 0) === 1,
         () => {
-          if (this.live(row)) this.event(row, { type: 'resource-warning', message: 'Windows yazıcı köprüsü çalıştırılamadı.' });
+          if (this.live(row)) this.event(row, { type: 'resource-warning', message: tx('Windows yazıcı köprüsü çalıştırılamadı.') });
         }, 1024 * 1024 + 64, true);
     }
     if (row.options.clipboard && process.platform === 'win32') {
       row.clipboardSource = startWindowsBridge('clipboard', 'RsmClipboard.exe',
         () => this.live(row) && row.authorized && Atomics.load(row.permit, 0) === 1,
         () => {
-          if (this.live(row)) this.event(row, { type: 'resource-warning', message: 'Yerel Windows panosu okunamadı.' });
+          if (this.live(row)) this.event(row, { type: 'resource-warning', message: tx('Yerel Windows panosu okunamadı.') });
         }, 1024 * 1024 + 64, false, ['--local']);
     }
     const clipboardPort = row.clipboardSource?.port;
     const printerPort = row.printer?.port;
     const parentWindow = row.options.authentication === 'smartcard' ? this.window.getNativeWindowHandle().readBigUInt64LE() : undefined;
     const worker = new Worker(new URL('./rdp/worker.mjs', import.meta.url), {
-      workerData: { host: row.host, port: details.port, options: row.options, machineId: row.uid, permit: row.permit.buffer,
+      workerData: { language, host: row.host, port: details.port, options: row.options, machineId: row.uid, permit: row.permit.buffer,
         width: row.requested?.width, height: row.requested?.height, desktopScale: row.requested?.desktopScale,
         pcscPort, printerPort, clipboardPort, parentWindow, clipboardFiles: process.platform === 'win32' },
       transferList: [pcscPort, printerPort, clipboardPort].filter(Boolean),
@@ -180,22 +181,22 @@ export class RdpSessions {
     row.worker = worker;
     this.armDeadline(row);
     worker.on('message', (event) => { if (this.live(row)) this.onWorker(row, event); });
-    worker.once('error', () => { if (this.live(row)) this.end(row, 'JavaScript RDP motorunda beklenmeyen bir hata oluştu.', true); });
-    worker.once('exit', () => { if (this.live(row)) this.end(row, 'JavaScript RDP oturumu sonlandı.', row.status === 'connecting'); });
+    worker.once('error', () => { if (this.live(row)) this.end(row, tx('JavaScript RDP motorunda beklenmeyen bir hata oluştu.'), true); });
+    worker.once('exit', () => { if (this.live(row)) this.end(row, tx('JavaScript RDP oturumu sonlandı.'), row.status === 'connecting'); });
     this.syncView(row);
   }
 
   armDeadline(row) {
     clearTimeout(row.deadline);
     row.deadline = setTimeout(() => {
-      if (this.live(row)) this.end(row, 'Uzak sunucu zamanında yanıt vermedi. ' + (STAGES[row.stage] || ''), true);
+      if (this.live(row)) this.end(row, tx('Uzak sunucu zamanında yanıt vermedi. ') + (stages()[row.stage] || ''), true);
     }, MAX_TIME);
   }
 
   onWorker(row, event) {
     if (event.type === 'progress') {
       row.stage = event.stage;
-      this.event(row, { type: 'progress', message: STAGES[event.stage] });
+      this.event(row, { type: 'progress', message: stages()[event.stage] });
     } else if (event.type === 'identity') {
       void this.authorize(row, event.fingerprint);
     } else if (event.type === 'connected') {
@@ -222,7 +223,7 @@ export class RdpSessions {
           this.systemClipboard.writeText(event.text);
           if (event.manual) this.event(row, { type: 'clipboard-text-ready' });
         } catch {
-          this.event(row, { type: 'resource-warning', message: 'Uzak metin yerel panoya yazılamadı.' });
+          this.event(row, { type: 'resource-warning', message: tx('Uzak metin yerel panoya yazılamadı.') });
         }
       }
     } else if (event.type === 'clipboard-files-clear' || event.type === 'clipboard-file-data') {
@@ -271,7 +272,7 @@ export class RdpSessions {
       if (!this.live(row) || this.fileOffer !== offer) return;
       const failure = () => {
         this.clearFileOffer(offer);
-        if (this.live(row)) this.event(row, { type: 'resource-warning', message: 'Windows dosya panosu açılamadı.' });
+        if (this.live(row)) this.event(row, { type: 'resource-warning', message: tx('Windows dosya panosu açılamadı.') });
       };
       offer.bridge = startClipboardBridge(event.descriptors, (request) => {
         if (!this.live(row) || this.fileOffer !== offer) return offer.bridge.reply(request.requestId, null);
@@ -298,7 +299,7 @@ export class RdpSessions {
   currentConnection(row) {
     const current = this.service.connection(row.token, row.connection);
     requireValue(endpointOf(current) === row.endpoint && JSON.stringify(current.options) === JSON.stringify(row.options),
-      'Bağlantı ayarları değişti. Yeniden bağlanın.');
+      tx('Bağlantı ayarları değişti. Yeniden bağlanın.'));
     return current;
   }
 
@@ -306,25 +307,25 @@ export class RdpSessions {
     if (row.authorizing || row.authorized) return;
     row.authorizing = true;
     try {
-      requireValue(FINGERPRINT.test(fingerprint), 'Sunucu sertifikasının parmak izi okunamadı.');
+      requireValue(FINGERPRINT.test(fingerprint), tx('Sunucu sertifikasının parmak izi okunamadı.'));
       const current = this.currentConnection(row);
       const policy = current.options.cert_policy ?? 'ask';
       if (current.cert_fingerprint !== fingerprint && policy !== 'accept') {
         const changed = Boolean(current.cert_fingerprint);
-        requireValue(policy !== 'reject', changed ? 'RDP sunucu sertifikasının parmak izi değişti. Bağlantı reddedildi.'
-          : 'RDP sunucu sertifikası henüz onaylanmadı. Bağlantı reddedildi.', 403);
+        requireValue(policy !== 'reject', changed ? tx('RDP sunucu sertifikasının parmak izi değişti. Bağlantı reddedildi.')
+          : tx('RDP sunucu sertifikası henüz onaylanmadı. Bağlantı reddedildi.'), 403);
         this.armDeadline(row);
         const { response } = await this.dialog.showMessageBox(this.window, {
-          type: 'warning', title: changed ? 'RDP sunucu sertifikası değişti' : 'Bilinmeyen RDP sunucu sertifikası',
+          type: 'warning', title: changed ? tx('RDP sunucu sertifikası değişti') : tx('Bilinmeyen RDP sunucu sertifikası'),
           message: row.name + ' · ' + row.host,
-          detail: (changed ? 'Önceki SHA-256:\n' + current.cert_fingerprint + '\n\n' : '')
-            + 'Sunulan TLS sertifikasına ait SHA-256 parmak izi:\n' + fingerprint
-            + '\n\nParmak izini güvenilir bir kaynaktan doğruladıysanız onaylayın. Onay bu bağlantıya kaydedilir.',
-          buttons: ['Vazgeç', 'Onayla ve bağlan'], defaultId: 0, cancelId: 0, noLink: true,
+          detail: (changed ? tx('Önceki SHA-256:\n') + current.cert_fingerprint + '\n\n' : '')
+            + tx('Sunulan TLS sertifikasına ait SHA-256 parmak izi:\n') + fingerprint
+            + tx('\n\nParmak izini güvenilir bir kaynaktan doğruladıysanız onaylayın. Onay bu bağlantıya kaydedilir.'),
+          buttons: [tx('Vazgeç'), tx('Onayla ve bağlan')], defaultId: 0, cancelId: 0, noLink: true,
           signal: row.abort.signal,
         });
         if (!this.live(row)) return;
-        requireValue(response === 1, 'Sunucu sertifikası onaylanmadı.');
+        requireValue(response === 1, tx('Sunucu sertifikası onaylanmadı.'));
         this.currentConnection(row);
         await this.service.rememberTrust(row.token, row.connection, row.endpoint, fingerprint);
         if (!this.live(row)) return;
@@ -334,13 +335,13 @@ export class RdpSessions {
       if (row.options.drive) {
         this.armDeadline(row);
         const selection = await this.dialog.showOpenDialog(this.window, {
-          title: row.name + ' · Aktarım klasörü seçin (okuma, yazma ve silme)',
-          buttonLabel: 'Bu klasörü paylaş', properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+          title: row.name + tx(' · Aktarım klasörü seçin (okuma, yazma ve silme)'),
+          buttonLabel: tx('Bu klasörü paylaş'), properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
         });
         if (!this.live(row)) return;
         if (!selection.canceled && selection.filePaths.length === 1) {
           driveRoot = await realpath(selection.filePaths[0]).catch(() => {
-            throw new UserError(400, 'Seçilen aktarım klasörü açılamadı.');
+            throw new UserError(400, tx('Seçilen aktarım klasörü açılamadı.'));
           });
           const privateRoot = await realpath(path.dirname(this.service.store.directory));
           const inside = (parent, child) => {
@@ -348,12 +349,12 @@ export class RdpSessions {
             return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));
           };
           requireValue(driveRoot !== path.parse(driveRoot).root && !inside(driveRoot, privateRoot) && !inside(privateRoot, driveRoot),
-            'Aktarım için uygulama verilerinin dışında ayrı bir klasör seçin.');
+            tx('Aktarım için uygulama verilerinin dışında ayrı bir klasör seçin.'));
         }
         if (!this.live(row)) return;
       }
       const latest = this.currentConnection(row);
-      requireValue(policy === 'accept' || latest.cert_fingerprint === fingerprint, 'Onaylı sertifika parmak izi değişti. Yeniden bağlanın.');
+      requireValue(policy === 'accept' || latest.cert_fingerprint === fingerprint, tx('Onaylı sertifika parmak izi değişti. Yeniden bağlanın.'));
       const credentials = row.options.authentication === 'smartcard'
         ? { username: '', domain: '', password: '' }
         : this.service.connection(row.token, row.connection, true).credentials;
@@ -364,7 +365,7 @@ export class RdpSessions {
         this.send(row, { kind: 'identity', credentials: { username, domain, password, driveRoot } });
       } finally { for (const key of Object.keys(credentials)) credentials[key] = ''; }
     } catch (error) {
-      if (this.live(row)) this.end(row, error instanceof UserError ? error.message : 'Sunucu sertifikası onaylanamadı.', true);
+      if (this.live(row)) this.end(row, error instanceof UserError ? error.message : tx('Sunucu sertifikası onaylanamadı.'), true);
     } finally { row.authorizing = false; }
   }
 
@@ -416,7 +417,7 @@ export class RdpSessions {
 
   get(body) {
     const row = this.sessions.get(body.id);
-    requireValue(row && row.generation === body.generation && this.live(row), 'RDP oturumu bulunamadı.', 404);
+    requireValue(row && row.generation === body.generation && this.live(row), tx('RDP oturumu bulunamadı.'), 404);
     return row;
   }
 
@@ -431,8 +432,8 @@ export class RdpSessions {
     this.service.acquire();
     if (action === 'view') return this.view(body);
     const row = this.get(body);
-    if (action === 'close') { this.end(row, 'Bağlantı kapatıldı.'); return { ok: true }; }
-    requireValue(row.status === 'connected', 'RDP oturumu henüz bağlı değil.', 409);
+    if (action === 'close') { this.end(row, tx('Bağlantı kapatıldı.')); return { ok: true }; }
+    requireValue(row.status === 'connected', tx('RDP oturumu henüz bağlı değil.'), 409);
     if (action === 'ack') {
       if (Number.isSafeInteger(body.serial) && row.inFlight === body.serial) {
         row.inFlight = null;
@@ -445,13 +446,13 @@ export class RdpSessions {
     else if (action === 'share-stop') this.stopShare(row);
     else if (action === 'microphone-result' || action === 'microphone-data') {
       requireValue(this.selected === row.id && this.microphoneAllowed() && row.microphone === body.captureId,
-        'Mikrofon bu oturum için açık değil.', 409);
+        tx('Mikrofon bu oturum için açık değil.'), 409);
       if (action === 'microphone-result') {
-        requireValue(typeof body.ok === 'boolean', 'Mikrofon durumu geçersiz.');
+        requireValue(typeof body.ok === 'boolean', tx('Mikrofon durumu geçersiz.'));
         this.send(row, { kind: action, captureId: body.captureId, ok: body.ok });
       } else {
         requireValue(body.data instanceof ArrayBuffer && body.data.byteLength > 0 && body.data.byteLength <= 32768,
-          'Mikrofon verisi geçersiz.');
+          tx('Mikrofon verisi geçersiz.'));
         this.send(row, { kind: action, captureId: body.captureId, data: body.data });
       }
     }
@@ -463,42 +464,42 @@ export class RdpSessions {
     const clipboard = action === 'clipboard' || action === 'clipboard-read';
     requireValue(row.visible && (clipboard || row.requested.input) && this.selected === row.id
       && this.window.isFocused() && !this.window.isMinimized(),
-      'Önce bu oturumu etkinleştirin.', 409);
+      tx('Önce bu oturumu etkinleştirin.'), 409);
     if (action === 'key') {
-      requireValue(keyboardCode(body.code) && typeof body.down === 'boolean', 'Klavye girdisi geçersiz.');
+      requireValue(keyboardCode(body.code) && typeof body.down === 'boolean', tx('Klavye girdisi geçersiz.'));
       if (body.down && !this.service.touch()) return;
       this.send(row, { kind: 'key', code: body.code, down: body.down });
     } else if (action === 'keyboard-sync') {
-      requireValue(Number.isInteger(body.flags) && body.flags >= 0 && body.flags <= 7, 'Klavye durumu geçersiz.');
+      requireValue(Number.isInteger(body.flags) && body.flags >= 0 && body.flags <= 7, tx('Klavye durumu geçersiz.'));
       this.send(row, { kind: 'keyboard-sync', flags: body.flags });
     } else if (action === 'keys') {
       requireValue(Array.isArray(body.keys) && body.keys.length > 0 && body.keys.length <= 5 && shortcutKeys(body.keys),
-        'Klavye kısayolu geçersiz.');
+        tx('Klavye kısayolu geçersiz.'));
       if (!this.service.touch()) return;
       this.send(row, { kind: 'keys', keys: body.keys });
     } else if (action === 'pointer') {
       const event = pointerEvent(body.event);
       if (event.kind === 'move' || this.service.touch()) this.send(row, { kind: 'pointer', event });
     } else if (clipboard) {
-      requireValue(row.options.clipboard, 'Bağlantıda pano yönlendirmesi kapalı.');
+      requireValue(row.options.clipboard, tx('Bağlantıda pano yönlendirmesi kapalı.'));
       if (action === 'clipboard') {
         requireValue(typeof body.text === 'string' && body.text.length > 0 && body.text.length <= CLIPBOARD_TEXT_LIMIT && !body.text.includes('\0'),
-          'Pano metni geçersiz.');
+          tx('Pano metni geçersiz.'));
         this.send(row, { kind: action, text: body.text });
       } else this.send(row, { kind: action });
-    } else throw new UserError(404, 'Oturum işlemi bulunamadı.');
+    } else throw new UserError(404, tx('Oturum işlemi bulunamadı.'));
   }
 
   async startRecording(row, confirm) {
-    requireValue(confirm === true, 'Kayıt için kullanıcı onayı gerekir.');
-    requireValue(!row.writer && !row.startingRecord, 'Bu oturum zaten kaydediliyor.', 409);
+    requireValue(confirm === true, tx('Kayıt için kullanıcı onayı gerekir.'));
+    requireValue(!row.writer && !row.startingRecord, tx('Bu oturum zaten kaydediliyor.'), 409);
     row.startingRecord = true;
     try {
       const token = this.service.acquire();
       const writer = await newRecording(this.recordings, row.uid, token.key, row.name);
       if (!this.live(row) || !this.service.same(token)) {
         await writer.stop();
-        throw new UserError(423, 'Oturum kapandı veya kasa kilitlendi.');
+        throw new UserError(423, tx('Oturum kapandı veya kasa kilitlendi.'));
       }
       row.writer = writer;
       this.capture(row);
@@ -524,8 +525,8 @@ export class RdpSessions {
   }
 
   async startShare(row, body) {
-    requireValue(body.confirm === true, 'İzleme daveti için kullanıcı onayı gerekir.');
-    requireValue(!row.share && !row.startingShare, 'Bu oturum zaten paylaşılıyor.', 409);
+    requireValue(body.confirm === true, tx('İzleme daveti için kullanıcı onayı gerekir.'));
+    requireValue(!row.share && !row.startingShare, tx('Bu oturum zaten paylaşılıyor.'), 409);
     row.startingShare = true;
     try {
       const share = await servePeer(body.address, {
@@ -536,7 +537,7 @@ export class RdpSessions {
           this.event(row, { type: 'sharing', active: false });
         },
       });
-      if (!this.live(row)) { share.close(); throw new UserError(423, 'Oturum kapandı veya kasa kilitlendi.'); }
+      if (!this.live(row)) { share.close(); throw new UserError(423, tx('Oturum kapandı veya kasa kilitlendi.')); }
       row.share = share;
       this.capture(row);
       this.event(row, { type: 'sharing', active: true });
@@ -582,7 +583,7 @@ export class RdpSessions {
   }
 
   lock() {
-    for (const row of this.sessions.values()) this.end(row, 'Kasa kilitlendi. Uzak oturum kapatıldı.');
+    for (const row of this.sessions.values()) this.end(row, tx('Kasa kilitlendi. Uzak oturum kapatıldı.'));
     this.keyboard?.close();
   }
 

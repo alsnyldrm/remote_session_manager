@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import sshAlgorithms from 'ssh2/lib/protocol/constants.js';
 import { requireValue } from '../errors.mjs';
 import { DEFAULT_LOG_TEMPLATE } from '../../renderer/static/js/log-path.js';
@@ -35,41 +36,41 @@ const bounds = { keepalive:[0,3600], keepalive_count:[1,20], connect_timeout:[3,
   font_size:[0,40], reconnect_interval:[1,3600], reconnect_limit:[0,1440], scrollback:[0,100000], line_height:[1,2],
   letter_spacing:[-2,10], padding:[0,40], baud_rate:[50,4000000] };
 export function text(value, max = 1000, required = false) {
-  requireValue(typeof value === 'string' && value.length <= max && !value.includes('\0') && (!required || value.trim()), 'Alan değeri geçersiz veya çok uzun.');
+  requireValue(typeof value === 'string' && value.length <= max && !value.includes('\0') && (!required || value.trim()), tx('Alan değeri geçersiz veya çok uzun.'));
   return value;
 }
 export function integer(value, min, max) {
-  requireValue(Number.isInteger(value) && value >= min && value <= max, 'Sayısal ayar geçersiz.'); return value;
+  requireValue(Number.isInteger(value) && value >= min && value <= max, tx('Sayısal ayar geçersiz.')); return value;
 }
 export function shellOptions(incoming = {}, current = {}) {
-  requireValue(incoming && typeof incoming === 'object' && !Array.isArray(incoming), 'Terminal ayarları geçersiz.');
+  requireValue(incoming && typeof incoming === 'object' && !Array.isArray(incoming), tx('Terminal ayarları geçersiz.'));
   const out = structuredClone(SHELL_OPTIONS);
   if (current.log_enabled === true && current.log_encrypted === undefined) out.log_encrypted = true;
   for (const source of [current, incoming]) for (const [key, value] of Object.entries(source)) {
     if (!Object.hasOwn(SHELL_OPTIONS,key)) continue;
     if (Object.hasOwn(ALGORITHMS,key)) {
-      requireValue(Array.isArray(value) && value.length <= 16 && new Set(value).size === value.length && value.every(v => ALGORITHMS[key].includes(v)), 'SSH algoritması desteklenmiyor.');
+      requireValue(Array.isArray(value) && value.length <= 16 && new Set(value).size === value.length && value.every(v => ALGORITHMS[key].includes(v)), tx('SSH algoritması desteklenmiyor.'));
       out[key] = [...value];
     } else if (key === 'forwards') {
-      requireValue(Array.isArray(value) && value.length <= 16, 'En fazla 16 tünel ekleyebilirsiniz.');
+      requireValue(Array.isArray(value) && value.length <= 16, tx('En fazla 16 tünel ekleyebilirsiniz.'));
       out.forwards = value.map(r => {
-        requireValue(['local','remote'].includes(r.direction), 'Tünel yönü geçersiz.');
-        integer(r.listen_port, 0, 65535); requireValue(r.listen_port === 0 || r.listen_port >= 1024, 'Dinleme portu 0 veya en az 1024 olmalı.');
+        requireValue(['local','remote'].includes(r.direction), tx('Tünel yönü geçersiz.'));
+        integer(r.listen_port, 0, 65535); requireValue(r.listen_port === 0 || r.listen_port >= 1024, tx('Dinleme portu 0 veya en az 1024 olmalı.'));
         integer(r.port, 1, 65535); text(r.host,255,true);
-        requireValue(/^[A-Za-z0-9._:\-[\]%]+$/.test(r.host), 'Tünel hedefi geçersiz.');
+        requireValue(/^[A-Za-z0-9._:\-[\]%]+$/.test(r.host), tx('Tünel hedefi geçersiz.'));
         return { direction:r.direction, listen_port:r.listen_port, host:r.host, port:r.port, description:text(r.description || '',160) };
       });
     } else {
-      if (typeof SHELL_OPTIONS[key] === 'boolean') requireValue(typeof value === 'boolean', 'Terminal ayarı geçersiz.');
+      if (typeof SHELL_OPTIONS[key] === 'boolean') requireValue(typeof value === 'boolean', tx('Terminal ayarı geçersiz.'));
       else if (typeof SHELL_OPTIONS[key] === 'number') {
-        requireValue(typeof value === 'number' && Number.isFinite(value), 'Terminal sayısal ayarı geçersiz.');
-        const range=bounds[key]; if (range) requireValue(value>=range[0] && value<=range[1], 'Terminal sayısal ayarı sınır dışında.');
-        if (!['stop_bits','line_height','letter_spacing'].includes(key)) requireValue(Number.isInteger(value), 'Tam sayı girin.');
+        requireValue(typeof value === 'number' && Number.isFinite(value), tx('Terminal sayısal ayarı geçersiz.'));
+        const range=bounds[key]; if (range) requireValue(value>=range[0] && value<=range[1], tx('Terminal sayısal ayarı sınır dışında.'));
+        if (!['stop_bits','line_height','letter_spacing'].includes(key)) requireValue(Number.isInteger(value), tx('Tam sayı girin.'));
       } else text(value, key==='sftp_directory'?1024:500);
-      if (choices[key]) requireValue(choices[key].includes(value), 'Terminal seçeneği desteklenmiyor.');
-      if (['foreground','background','cursor_color'].includes(key)) requireValue(!value || /^#[a-f0-9]{6}$/i.test(value), 'Renk #RRGGBB biçiminde olmalı.');
-      if (['log_template','log_directory'].includes(key)) requireValue(!/[\0\r\n]/.test(value) && !value.replaceAll('\\','/').split('/').includes('..'), 'Günlük yolu geçersiz.');
-      if (key === 'log_extension') requireValue(/^(?:\.?[a-z0-9]{1,12})?$/i.test(value), 'Günlük uzantısı geçersiz.');
+      if (choices[key]) requireValue(choices[key].includes(value), tx('Terminal seçeneği desteklenmiyor.'));
+      if (['foreground','background','cursor_color'].includes(key)) requireValue(!value || /^#[a-f0-9]{6}$/i.test(value), tx('Renk #RRGGBB biçiminde olmalı.'));
+      if (['log_template','log_directory'].includes(key)) requireValue(!/[\0\r\n]/.test(value) && !value.replaceAll('\\','/').split('/').includes('..'), tx('Günlük yolu geçersiz.'));
+      if (key === 'log_extension') requireValue(/^(?:\.?[a-z0-9]{1,12})?$/i.test(value), tx('Günlük uzantısı geçersiz.'));
       out[key]=value;
     }
   }
@@ -77,7 +78,7 @@ export function shellOptions(incoming = {}, current = {}) {
 }
 export function serialPath(value) {
   text(value,255,true);
-  requireValue(/^COM[1-9]\d{0,4}$/i.test(value) || /^\/dev\/(?:tty[A-Za-z0-9._/-]+|cu\.[A-Za-z0-9._-]+|pts\/\d+|serial\/by-id\/[A-Za-z0-9._:-]+)$/.test(value), 'COM portunu veya geçerli bir seri aygıt yolunu seçin.');
-  requireValue(!value.split('/').includes('..'), 'Seri aygıt yolu geçersiz.');
+  requireValue(/^COM[1-9]\d{0,4}$/i.test(value) || /^\/dev\/(?:tty[A-Za-z0-9._/-]+|cu\.[A-Za-z0-9._-]+|pts\/\d+|serial\/by-id\/[A-Za-z0-9._:-]+)$/.test(value), tx('COM portunu veya geçerli bir seri aygıt yolunu seçin.'));
+  requireValue(!value.split('/').includes('..'), tx('Seri aygıt yolu geçersiz.'));
   return /^com/i.test(value) ? value.toUpperCase() : value;
 }

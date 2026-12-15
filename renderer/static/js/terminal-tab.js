@@ -1,3 +1,4 @@
+import { tx } from './language.js';
 // Tek bir terminal sekmesi: xterm.js + /ws/terminal köprüsü.
 import { state, terminal, external, unwrap } from './api.js';
 import { schemeTheme } from './schemes.js';
@@ -158,7 +159,7 @@ export class TermTab {
         this.disconnected(m.msg);
         break;
       case 'exit':
-        this.term.write(`\r\n\x1b[90m[${m.reason || 'Bağlantı kapandı'}${m.code !== undefined && m.code !== null ? ` (çıkış kodu ${m.code})` : ''}]\x1b[0m\r\n`);
+        this.term.write(`\r\n\x1b[90m[${m.reason || tx('Bağlantı kapandı')}${m.code !== undefined && m.code !== null ? `${tx(" (çıkış kodu ")}${m.code})` : ''}]\x1b[0m\r\n`);
         this.disconnected(m.reason);
         break;
       default:
@@ -184,9 +185,9 @@ export class TermTab {
 
   showReconnectOverlay(reason) {
     this.hideOverlay();
-    const btn = el('button', { class: 'btn primary sm' }, icon('reconnect'), 'Yeniden bağlan');
+    const btn = el('button', { class: 'btn primary sm' }, icon('reconnect'), tx('Yeniden bağlan'));
     btn.addEventListener('click', () => this.reconnect());
-    this.overlay = el('div', { class: 'term-overlay' }, icon('disconnect'), el('span', {}, reason || 'Bağlantı kesildi.'), btn);
+    this.overlay = el('div', { class: 'term-overlay' }, icon('disconnect'), el('span', {}, reason || tx('Bağlantı kesildi.')), btn);
     this.wrap.append(this.overlay);
   }
 
@@ -200,7 +201,7 @@ export class TermTab {
     this.hideOverlay();
     this.closedByUser = false;
     void terminal('close',{id:this.id,generation:this.generation}).catch(()=>{});
-    this.term.write('\r\n\x1b[90m— yeniden bağlanılıyor —\x1b[0m\r\n');
+    this.term.write(tx('\r\n\x1b[90m— yeniden bağlanılıyor —\x1b[0m\r\n'));
     this.connect(automatic);
   }
 
@@ -210,7 +211,7 @@ export class TermTab {
     this.sendCtl({ t: 'close' });
     
     this.setStatus('disconnected');
-    this.showReconnectOverlay('Bağlantı kullanıcı tarafından kesildi.');
+    this.showReconnectOverlay(tx('Bağlantı kullanıcı tarafından kesildi.'));
     if (this.isLogging) void this.stopLog();
   }
 
@@ -327,8 +328,8 @@ export class TermTab {
 
   // ---------------------------------------------------------- diyaloglar
   profileDialog(message) {
-    const choice = el('select', { 'aria-label': 'SSH kimlik profili', autofocus: true },
-      el('option', { value: '' }, 'Profil seçin'),
+    const choice = el('select', { 'aria-label': tx('SSH kimlik profili'), autofocus: true },
+      el('option', { value: '' }, tx('Profil seçin')),
       ...message.profiles.map(({ id, name }) => el('option', { value: id }, name)));
     choice.value = message.profiles.some(({ id }) => id === message.credential_id) ? message.credential_id : '';
     const reply = (fields) => terminal('reply', {
@@ -336,11 +337,11 @@ export class TermTab {
     });
     let answered = false;
     const dialog = openDialog({
-      title: 'SSH Kimlik Profili Seç', icon: 'key', width: 455,
+      title: tx('SSH Kimlik Profili Seç'), icon: 'key', width: 455,
       body: el('div', { class: 'form-grid' },
         el('strong', { class: 'full' }, message.name),
-        el('label', {}, 'Ortak kimlik profili'), choice),
-      buttons: [{ label: 'İptal' }, { label: 'Bağlan', primary: true, onClick: async () => {
+        el('label', {}, tx('Ortak kimlik profili')), choice),
+      buttons: [{ label: tx('İptal') }, { label: tx('Bağlan'), primary: true, onClick: async () => {
         if (!choice.value) return false;
         await reply({ credential_id: choice.value });
         answered = true;
@@ -356,20 +357,20 @@ export class TermTab {
     const body = el('div', {},
       el('div', { class: `warn-box ${m.changed ? 'danger' : ''}` }, icon('warning'),
         el('div', {}, m.changed
-          ? el('span', {}, el('b', {}, 'UYARI: Ana makine anahtarı DEĞİŞMİŞ! '), 'Bu bir ortadaki adam (MITM) saldırısı olabilir ya da sunucu yeniden kurulmuş olabilir. Emin değilseniz bağlanmayın.')
-          : el('span', {}, el('b', {}, `${m.host}:${m.port}`), ' ana makinesinin anahtarı kayıtlı değil. Parmak izini sistem yöneticinizden doğrulayın.'))),
-      m.legacy ? el('p', { class: 'hint' }, 'Bu cihaz eski ssh-rsa (RSA/SHA-1) imzası kullanıyor. Parmak izini doğruladıktan sonra bağlantıyı onaylayın.') : null,
+          ? el('span', {}, el('b', {}, tx('UYARI: Ana makine anahtarı DEĞİŞMİŞ! ')), tx('Bu bir ortadaki adam (MITM) saldırısı olabilir ya da sunucu yeniden kurulmuş olabilir. Emin değilseniz bağlanmayın.'))
+          : el('span', {}, el('b', {}, `${m.host}:${m.port}`), tx(' ana makinesinin anahtarı kayıtlı değil. Parmak izini sistem yöneticinizden doğrulayın.')))),
+      m.legacy ? el('p', { class: 'hint' }, tx('Bu cihaz eski ssh-rsa (RSA/SHA-1) imzası kullanıyor. Parmak izini doğruladıktan sonra bağlantıyı onaylayın.')) : null,
       el('div', { class: 'form-grid' },
-        el('label', {}, 'Ana makine'), el('div', { class: 'mono' }, `${m.host}:${m.port}`),
-        el('label', {}, 'Anahtar türü'), el('div', { class: 'mono' }, m.alg),
-        el('label', {}, 'Parmak izi'), el('div', { class: 'fp' }, m.fp)));
+        el('label', {}, tx('Ana makine')), el('div', { class: 'mono' }, `${m.host}:${m.port}`),
+        el('label', {}, tx('Anahtar türü')), el('div', { class: 'mono' }, m.alg),
+        el('label', {}, tx('Parmak izi')), el('div', { class: 'fp' }, m.fp)));
     let answered = false;
     openDialog({
-      title: 'SSH Güvenlik Uyarısı', icon: 'shield', width: 560, body,
+      title: tx('SSH Güvenlik Uyarısı'), icon: 'shield', width: 560, body,
       buttons: [
-        { label: 'İptal', onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: false }); } },
-        { label: 'Yalnız bir kez kabul et', onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: true, save: false }); } },
-        { label: 'Kabul et ve kaydet', primary: true, onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: true, save: true }); } },
+        { label: tx('İptal'), onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: false }); } },
+        { label: tx('Yalnız bir kez kabul et'), onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: true, save: false }); } },
+        { label: tx('Kabul et ve kaydet'), primary: true, onClick: () => { answered = true; this.sendCtl({ t: 'hostkey_reply', accept: true, save: true }); } },
       ],
       onClose: () => { if (!answered) this.sendCtl({ t: 'hostkey_reply', accept: false }); },
     });
@@ -386,14 +387,14 @@ export class TermTab {
     let saveBox = null;
     if (m.can_save && this.session) {
       saveBox = el('input', { type: 'checkbox' });
-      form.append(el('span'), el('label', { class: 'check-row' }, saveBox, 'Parolayı kasaya kaydet (şifreli)'));
+      form.append(el('span'), el('label', { class: 'check-row' }, saveBox, tx('Parolayı kasaya kaydet (şifreli)')));
     }
     let answered = false;
     openDialog({
-      title: m.title || 'Kimlik doğrulama', icon: 'key', width: 440, body: form,
+      title: m.title || tx('Kimlik doğrulama'), icon: 'key', width: 440, body: form,
       buttons: [
-        { label: 'İptal', onClick: () => { answered = true; this.sendCtl({ t: 'prompt_reply', cancel: true }); } },
-        { label: 'Tamam', primary: true, onClick: () => { answered = true; this.sendCtl({ t: 'prompt_reply', answers: inputs.map((i) => i.value), save: saveBox ? saveBox.checked : false });inputs.forEach(i=>{i.value='';}); } },
+        { label: tx('İptal'), onClick: () => { answered = true; this.sendCtl({ t: 'prompt_reply', cancel: true }); } },
+        { label: tx('Tamam'), primary: true, onClick: () => { answered = true; this.sendCtl({ t: 'prompt_reply', answers: inputs.map((i) => i.value), save: saveBox ? saveBox.checked : false });inputs.forEach(i=>{i.value='';}); } },
       ],
       onClose: () => { if (!answered) this.sendCtl({ t: 'prompt_reply', cancel: true }); },
     });
@@ -403,14 +404,14 @@ export class TermTab {
   focus() { this.term.focus(); }
   copy() {
     const sel = this.term.getSelection();
-    if (sel) navigator.clipboard?.writeText(sel).then(() => toast('Kopyalandı.', 'ok', 1200)).catch(() => toast('Panoya erişilemedi.', 'warn'));
+    if (sel) navigator.clipboard?.writeText(sel).then(() => toast(tx('Kopyalandı.'), 'ok', 1200)).catch(() => toast(tx('Panoya erişilemedi.'), 'warn'));
   }
   async paste() {
     try {
       const text = await unwrap(window.desktop.clipboard());
       if (text) this.term.paste(text);
     } catch {
-      toast('Panodan metin okunamadı.', 'warn');
+      toast(tx('Panodan metin okunamadı.'), 'warn');
     }
   }
   shouldScroll(kind) {
@@ -455,10 +456,10 @@ export class TermTab {
   }
   textEditor() {
     const text = this.term.getSelection();
-    const editor = el('textarea', { class: 'field-input mono', rows: 16, 'aria-label': 'Seçilen terminal metni' }); editor.value = text;
-    openDialog({ title: 'Metin Düzenleyici', icon: 'edit', width: 850, body: editor,
-      buttons: [{ label: 'Kapat' }, { label: 'Şifreli dosya olarak kaydet', onClick: async () => { await this.saveEncryptedText(editor.value, true); return false; } },
-        { label: 'Komut alanına aktar', primary: true, onClick: () => {
+    const editor = el('textarea', { class: 'field-input mono', rows: 16, 'aria-label': tx('Seçilen terminal metni') }); editor.value = text;
+    openDialog({ title: tx('Metin Düzenleyici'), icon: 'edit', width: 850, body: editor,
+      buttons: [{ label: tx('Kapat') }, { label: tx('Şifreli dosya olarak kaydet'), onClick: async () => { await this.saveEncryptedText(editor.value, true); return false; } },
+        { label: tx('Komut alanına aktar'), primary: true, onClick: () => {
           document.getElementById('composeInput').value = editor.value;
           requestAnimationFrame(() => void this.app.focusCompose());
         } }] });
@@ -466,7 +467,7 @@ export class TermTab {
 
   toggleFind() {
     if (this.findBox) { this.findBox.remove(); this.findBox = null; this.search.clearDecorations(); this.focus(); return; }
-    const input = el('input', { class: 'term-find-query', 'aria-label': 'Terminalde ara', placeholder: 'Terminalde ara…', spellcheck: 'false', autocomplete: 'off' });
+    const input = el('input', { class: 'term-find-query', 'aria-label': tx('Terminalde ara'), placeholder: tx('Terminalde ara…'), spellcheck: 'false', autocomplete: 'off' });
     const modes = { caseSensitive: false, regex: false };
     const opts = () => ({ ...modes, decorations: { matchOverviewRuler: '#f06f8d', activeMatchColorOverviewRuler: '#ffd38a', matchBackground: '#7a2a40', activeMatchBackground: '#f0c64e' } });
     const next = () => this.search.findNext(input.value, opts());
@@ -485,10 +486,10 @@ export class TermTab {
       control.setAttribute('aria-pressed', 'false');
       return control;
     };
-    const controls = el('div', { class: 'term-find-controls' }, toggle('caseSensitive', 'Aa', 'Büyük/küçük harfi eşleştir'),
-      toggle('regex', '.*', 'Düzenli ifade'), button(icon('up'), 'Önceki (Shift+Enter)', prev),
-      button(icon('chev-d'), 'Sonraki (Enter)', next), button(icon('close'), 'Kapat', () => this.toggleFind()));
-    this.findBox = el('div', { class: 'term-find', role: 'search', 'aria-label': 'Terminal araması', onkeydown: (e) => {
+    const controls = el('div', { class: 'term-find-controls' }, toggle('caseSensitive', 'Aa', tx('Büyük/küçük harfi eşleştir')),
+      toggle('regex', '.*', tx('Düzenli ifade')), button(icon('up'), tx('Önceki (Shift+Enter)'), prev),
+      button(icon('chev-d'), tx('Sonraki (Enter)'), next), button(icon('close'), tx('Kapat'), () => this.toggleFind()));
+    this.findBox = el('div', { class: 'term-find', role: 'search', 'aria-label': tx('Terminal araması'), onkeydown: (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.toggleFind(); }
     } }, input, controls);
     this.wrap.append(this.findBox);
@@ -502,14 +503,14 @@ export class TermTab {
       await terminal('authorize-log', { id: this.id, generation: this.generation, confirm: true });
       if (this.dead || this.app.lockMode) return;
       this.isLogging = true;
-      toast('Terminal günlüğü başladı.', 'ok');
+      toast(tx('Terminal günlüğü başladı.'), 'ok');
       this.app.updateStatus();
     } catch (error) { toast(error.message, 'err'); }
     finally { this.logStarting = false; }
   }
   logSaved(name) {
     this.isLogging = false;
-    toast('Günlük kaydedildi · ' + name, 'ok');
+    toast(tx('Günlük kaydedildi · ') + name, 'ok');
     this.app.updateStatus();
   }
   stopLog() {
@@ -521,8 +522,8 @@ export class TermTab {
     return this.logSaving;
   }
   async saveBuffer() {
-    if (!(await confirmDialog('Görünür terminal geçmişi şifreli dosyaya kaydedilsin mi?',
-      { title: 'Şifreli terminal kaydı', okLabel: 'Kaydet' }))) return;
+    if (!(await confirmDialog(tx('Görünür terminal geçmişi şifreli dosyaya kaydedilsin mi?'),
+      { title: tx('Şifreli terminal kaydı'), okLabel: tx('Kaydet') }))) return;
     const buf = this.term.buffer.active, lines = [];
     for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? '');
     await this.saveEncryptedText(lines.join('\n'));
@@ -531,7 +532,7 @@ export class TermTab {
     const target = { id: this.id, generation: this.generation };
     await terminal('authorize-log-buffer', { ...target, confirm: true });
     const result = await terminal('save-log-buffer', { ...target, content, selection });
-    if (result) toast('Şifreli kayıt kaydedildi.', 'ok');
+    if (result) toast(tx('Şifreli kayıt kaydedildi.'), 'ok');
   }
 
   dispose() {

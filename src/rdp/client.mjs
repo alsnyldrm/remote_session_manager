@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { createHash, X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import net from 'node:net';
@@ -22,21 +23,21 @@ import { Reader, RdpError, SocketReader, bytes, concat, le16, le32, packetCheck,
 const FRAME_INTERVAL = 1000 / 60;
 const RECEIVE_SLICE_MS = 4;
 const STAGES = {
-  network: 'RDP sunucusuna ulaşılamadı. Adresi, portu ve ağ erişimini kontrol edin.',
-  negotiation: 'RDP güvenlik müzakeresi tamamlanamadı.',
-  tls: 'Uzak RDP sunucusuyla TLS el sıkışması tamamlanamadı.',
-  identity: 'Sunucunun TLS anahtarı doğrulanamadı.',
-  nla: 'NLA kimlik doğrulaması tamamlanamadı. Kullanıcı adı, etki alanı ve parolayı kontrol edin.',
-  'card-nla': 'Akıllı kartla NLA tamamlanamadı. Okuyucuyu, sunucu DNS adını ve etki alanı erişimini kontrol edin.',
-  'card-touch': 'Windows kartın kimlik doğrulamasını tamamlayamadı.',
-  mcs: 'RDP oturum kanalları açılamadı.',
-  desktop: 'RDP masaüstü oturumu sona erdi.',
+  network: tx('RDP sunucusuna ulaşılamadı. Adresi, portu ve ağ erişimini kontrol edin.'),
+  negotiation: tx('RDP güvenlik müzakeresi tamamlanamadı.'),
+  tls: tx('Uzak RDP sunucusuyla TLS el sıkışması tamamlanamadı.'),
+  identity: tx('Sunucunun TLS anahtarı doğrulanamadı.'),
+  nla: tx('NLA kimlik doğrulaması tamamlanamadı. Kullanıcı adı, etki alanı ve parolayı kontrol edin.'),
+  'card-nla': tx('Akıllı kartla NLA tamamlanamadı. Okuyucuyu, sunucu DNS adını ve etki alanı erişimini kontrol edin.'),
+  'card-touch': tx('Windows kartın kimlik doğrulamasını tamamlayamadı.'),
+  mcs: tx('RDP oturum kanalları açılamadı.'),
+  desktop: tx('RDP masaüstü oturumu sona erdi.'),
 };
 const MCS_PHASES = {
-  resources: 'Yerel kaynak hazırlığı',
-  conference: 'MCS/GCC sunucu yanıtı',
-  channels: 'MCS kanal kaydı',
-  clientInfo: 'RDP oturum ayarları',
+  resources: tx('Yerel kaynak hazırlığı'),
+  conference: tx('MCS/GCC sunucu yanıtı'),
+  channels: tx('MCS kanal kaydı'),
+  clientInfo: tx('RDP oturum ayarları'),
 };
 const TLS_COMPATIBILITY_ERRORS = new Set([
   'ECONNRESET',
@@ -65,15 +66,15 @@ const TLS_RSA_SIGNATURE_OPTIONS = {
     + 'ECDHE-RSA-AES256-SHA384:ECDHE-RSA-AES128-SHA:ECDHE-RSA-AES256-SHA' + OPENSSL_LEGACY_LEVEL,
 };
 const SESSION_ERRORS = new Map([
-  [1, 'Uzak sunucu oturumu sonlandırdı.'],
-  [2, 'Uzak Windows oturumunda çıkış yapıldı.'],
-  [3, 'Boşta kalma süresi doldu.'],
-  [4, 'Sunucunun oturum süresi doldu.'],
-  [5, 'Başka bir bağlantı bu oturumun yerini aldı.'],
-  [7, 'Uzak sunucu bağlantıyı reddetti.'],
-  [9, 'Hesabın uzak masaüstüne bağlanma yetkisi yok.'],
-  [0x100, 'Uzak Windows sunucusu bir RDP lisansı sağlayamadı.'],
-  [0x000010d1, 'Uzak sunucu RDP ekran yenileme isteğini reddetti.'],
+  [1, tx('Uzak sunucu oturumu sonlandırdı.')],
+  [2, tx('Uzak Windows oturumunda çıkış yapıldı.')],
+  [3, tx('Boşta kalma süresi doldu.')],
+  [4, tx('Sunucunun oturum süresi doldu.')],
+  [5, tx('Başka bir bağlantı bu oturumun yerini aldı.')],
+  [7, tx('Uzak sunucu bağlantıyı reddetti.')],
+  [9, tx('Hesabın uzak masaüstüne bağlanma yetkisi yok.')],
+  [0x100, tx('Uzak Windows sunucusu bir RDP lisansı sağlayamadı.')],
+  [0x000010d1, tx('Uzak sunucu RDP ekran yenileme isteğini reddetti.')],
 ]);
 
 function kerberosHost(host, peer) {
@@ -84,7 +85,7 @@ function kerberosHost(host, peer) {
     host = names.length === 1 ? names[0] : peer.subject?.CN;
   }
   packetCheck(typeof host === 'string' && /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(host) && !net.isIP(host),
-    'Akıllı kartla NLA için bağlantı adresinde sunucunun tam DNS adını kullanın.');
+    tx('Akıllı kartla NLA için bağlantı adresinde sunucunun tam DNS adını kullanın.'));
   return host;
 }
 
@@ -119,7 +120,7 @@ export class RdpClient {
     const code = Number.isInteger(error?.code) ? error.code : null;
     const tlsCode = this.stage === 'tls' && typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code)
       ? ' (' + error.code + ')' : '';
-    const ordinaryEnd = this.connected && (error?.code === 'ECONNRESET' || error?.message === 'Sunucu uzak masaüstü bağlantısını kapattı.'
+    const ordinaryEnd = this.connected && (error?.code === 'ECONNRESET' || error?.message === tx('Sunucu uzak masaüstü bağlantısını kapattı.')
       || (this.serverEnd && code !== null && code >= 1 && code <= 5));
     let message = error instanceof RdpError ? error.message : STAGES[this.stage] + tlsCode;
     if (this.stage === 'mcs' && this.mcsPhase) {
@@ -135,7 +136,7 @@ export class RdpClient {
   }
 
   async connectTransport(options, mode) {
-    packetCheck(this.allowed(), 'RDP bağlantısı iptal edildi.');
+    packetCheck(this.allowed(), tx('RDP bağlantısı iptal edildi.'));
     this.progress('network');
     const tcp = net.createConnection({ host: this.host, port: this.port });
     this.socket = tcp;
@@ -150,7 +151,7 @@ export class RdpClient {
     const reply = await this.reader.frame();
     const protocol = parseNegotiation(reply.data, allowed);
     packetCheck(!this.cardLogon || protocol !== PROTOCOL.TLS,
-      'Akıllı kartla doğrudan oturum açmak için uzak sunucunun NLA sunması gerekiyor.');
+      tx('Akıllı kartla doğrudan oturum açmak için uzak sunucunun NLA sunması gerekiyor.'));
     this.protocol = protocol;
 
     this.progress('tls');
@@ -188,10 +189,10 @@ export class RdpClient {
     try {
       const { socket, protocol, requested } = await this.connectRdp();
       const peer = socket.getPeerCertificate();
-      packetCheck(peer?.raw, 'Sunucu bir TLS sertifikası sunmadı.');
+      packetCheck(peer?.raw, tx('Sunucu bir TLS sertifikası sunmadı.'));
       const certificate = new X509Certificate(peer.raw);
       const now = Date.now();
-      packetCheck(now >= Date.parse(certificate.validFrom) && now <= Date.parse(certificate.validTo), 'Sunucunun TLS sertifikası geçerlilik süresi dışında.');
+      packetCheck(now >= Date.parse(certificate.validFrom) && now <= Date.parse(certificate.validTo), tx('Sunucunun TLS sertifikası geçerlilik süresi dışında.'));
       const key = certificate.publicKey;
       const spki = key.export({ format: 'der', type: 'spki' });
       const fingerprint = createHash('sha256').update(spki).digest('hex').toUpperCase().match(/../g).join(':');
@@ -199,7 +200,7 @@ export class RdpClient {
       this.progress('identity');
       // The main process applies the certificate policy before releasing credentials.
       credentials = await this.trust(fingerprint);
-      packetCheck(credentials && this.allowed() && !socket.destroyed, 'Sunucu sertifikası onaylanmadı.');
+      packetCheck(credentials && this.allowed() && !socket.destroyed, tx('Sunucu sertifikası onaylanmadı.'));
 
       if (protocol !== PROTOCOL.TLS) {
         if (this.cardLogon) {
@@ -212,7 +213,7 @@ export class RdpClient {
         }
         if (protocol === PROTOCOL.NLA_EXT) {
           const status = (await this.reader.take(4)).readUInt32LE();
-          if (status !== 0) throw new RdpError('Sunucu bu hesabın uzak oturum açmasına izin vermedi.', status);
+          if (status !== 0) throw new RdpError(tx('Sunucu bu hesabın uzak oturum açmasına izin vermedi.'), status);
         }
       }
       this.progress('mcs');
@@ -223,11 +224,11 @@ export class RdpClient {
       if (this.options.printing && this.printerBridge) {
         const devices = new PrinterDevices(this.printerBridge);
         if (await devices.list().catch(() => false)) printers = devices;
-        else this.notify({ type: 'resource-warning', message: 'Yönlendirilebilen bir yerel Windows yazıcısı bulunamadı.' });
+        else this.notify({ type: 'resource-warning', message: tx('Yönlendirilebilen bir yerel Windows yazıcısı bulunamadı.') });
       }
       let card = null;
       if (this.cardLogon || this.options.smartcard) {
-        packetCheck(this.pcsc, 'Yerel Windows akıllı kart köprüsü açılamadı.');
+        packetCheck(this.pcsc, tx('Yerel Windows akıllı kart köprüsü açılamadı.'));
         card = this.pcsc;
       }
       if (card || drive || printers) names.push('rdpdr');
@@ -257,9 +258,9 @@ export class RdpClient {
         const channel = new DeviceChannel((data) => this.channels.push('rdpdr', data, true), {
           pcsc: card, drive, printers, onRejection: (device) => {
             if (!this.allowed()) return;
-            const message = device === 'drive' ? 'Uzak sunucu dosya aktarım klasörünü kabul etmedi.'
-              : device === 'printer' ? 'Uzak sunucu yazıcı yönlendirmesini kabul etmedi.'
-              : 'Uzak sunucu akıllı kart yönlendirmesini kabul etmedi.';
+            const message = device === 'drive' ? tx('Uzak sunucu dosya aktarım klasörünü kabul etmedi.')
+              : device === 'printer' ? tx('Uzak sunucu yazıcı yönlendirmesini kabul etmedi.')
+              : tx('Uzak sunucu akıllı kart yönlendirmesini kabul etmedi.');
             if (device === 'card' && this.cardLogon) {
               this.notify({ type: 'ended', message, error: true });
               this.close();
@@ -313,7 +314,7 @@ export class RdpClient {
 
   write(frame, sensitive = false) {
     if (!this.allowed() || this.socket.destroyed) return;
-    if (this.socket.writableLength > 4 * 1024 * 1024) throw new RdpError('RDP sunucusu gönderilen veriyi zamanında alamadı.');
+    if (this.socket.writableLength > 4 * 1024 * 1024) throw new RdpError(tx('RDP sunucusu gönderilen veriyi zamanında alamadı.'));
     this.socket.write(frame, sensitive ? () => frame.fill(0) : undefined);
   }
 
@@ -336,7 +337,7 @@ export class RdpClient {
           this.clipboard.close();
           this.clipboardBridge?.finish();
           this.clipboard = null;
-          this.notify({ type: 'resource-warning', message: 'Pano iletisi işlenemedi. Uzak masaüstü açık kaldı.' });
+          this.notify({ type: 'resource-warning', message: tx('Pano iletisi işlenemedi. Uzak masaüstü açık kaldı.') });
         }
       }
       return;
@@ -358,7 +359,7 @@ export class RdpClient {
         this.input.reset();
         this.fastPath.pending = null;
       } else if (type === 7) this.share(pdu);
-      else if (type === 10) throw new RdpError('Sunucu bağlantıyı başka bir RDP hedefine yönlendirmek istiyor. Hedefe doğrudan bağlanın.');
+      else if (type === 10) throw new RdpError(tx('Sunucu bağlantıyı başka bir RDP hedefine yönlendirmek istiyor. Hedefe doğrudan bağlanın.'));
     }
   }
 
@@ -383,7 +384,7 @@ export class RdpClient {
     const type = reader.u8();
     const compression = reader.u8();
     reader.u16();
-    packetCheck(!(compression & 0x20), 'Sunucu müzakere edilmemiş RDP paket sıkıştırması kullandı.');
+    packetCheck(!(compression & 0x20), tx('Sunucu müzakere edilmemiş RDP paket sıkıştırması kullandı.'));
     if (type === 0x28) {
       packetCheck(this.settings);
       this.finalize();
@@ -393,7 +394,7 @@ export class RdpClient {
       const code = reader.u32();
       if (code) {
         this.serverEnd = true;
-        throw new RdpError(SESSION_ERRORS.get(code) ?? 'Uzak sunucu RDP oturumunu bir hata ile kapattı.', code);
+        throw new RdpError(SESSION_ERRORS.get(code) ?? tx('Uzak sunucu RDP oturumunu bir hata ile kapattı.'), code);
       }
     } else if (type === 0x37) {
       const count = reader.u32();
@@ -433,7 +434,7 @@ export class RdpClient {
   fastUpdate(type, data) {
     if (type === 1 || type === 2) this.desktop.update(data);
     else if (type === 4) surfaceCommands(data, this.desktop, this.settings);
-    else if (type === 0) packetCheck(new Reader(data).u16() === 0, 'Sunucu müzakere edilmemiş RDP çizim komutları gönderdi.');
+    else if (type === 0) packetCheck(new Reader(data).u16() === 0, tx('Sunucu müzakere edilmemiş RDP çizim komutları gönderdi.'));
     else if (type === 5 || type === 6) this.publishCursor({ kind: type === 5 ? 'hidden' : 'default' });
     else {
       const kind = { 9: 'color', 10: 'cached', 11: 'new' }[type];
@@ -485,7 +486,7 @@ export class RdpClient {
   syncClipboard() {
     this.clipboard?.sync();
     void this.clipboard?.pollSource(this.visible && this.inputEnabled).catch(() => {
-      if (this.allowed()) this.notify({ type: 'resource-warning', message: 'Yerel pano güncellenemedi.' });
+      if (this.allowed()) this.notify({ type: 'resource-warning', message: tx('Yerel pano güncellenemedi.') });
     });
   }
 

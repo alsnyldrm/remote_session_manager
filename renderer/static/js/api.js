@@ -1,7 +1,8 @@
+import { tx } from './language.js';
 // Yerel Electron IPC. Uygulama verisi renderer deposuna yazılmaz.
 export const state = {
   avatar: null,
-  keys:[], quick:{folders:[],sets:[],commands:[]}, highlights:[], terminalHandles:new Map(), user:{email:'Yerel profil'},
+  keys:[], quick:{folders:[],sets:[],commands:[]}, highlights:[], terminalHandles:new Map(), user:{email:tx('Yerel profil')},
   prefs: {},
   tree: { folders: [], connections: [] },
   credentials: [],
@@ -27,18 +28,18 @@ export class ApiError extends Error {
 export async function unwrap(invocation) {
   let response;
   try { response = await invocation; }
-  catch { throw new ApiError(0, 'Yerel uygulama işlemi tamamlanamadı.'); }
+  catch { throw new ApiError(0, tx('Yerel uygulama işlemi tamamlanamadı.')); }
   if (response?.ok === true) return response.result;
   const status = response?.status || 500;
   if (status === 423) emit('vault-status-check');
-  throw new ApiError(status, response?.message || 'Yerel uygulama işlemi tamamlanamadı.');
+  throw new ApiError(status, response?.message || tx('Yerel uygulama işlemi tamamlanamadı.'));
 }
 
 export async function api(method, route, body, {raw=false}={}) {
   let value;
   if(route.startsWith('/api/sftp/')) {
     const url=new URL(route,location.origin),parts=url.pathname.split('/'),id=parts[3],handle=state.terminalHandles.get(id);
-    if(!handle)throw new ApiError(404,'Terminal kapalı.');
+    if(!handle)throw new ApiError(404,tx('Terminal kapalı.'));
     value=await terminal('sftp',{id,generation:handle.generation,operation:parts[4],method,body,path:url.searchParams.get('path')||'.'});
   }else if(route.startsWith('/api/host-keys/')) value=await terminal(route.endsWith('preview')?'host-preview':'host-approve',body);
   else value=await unwrap(window.desktop.request(method, route, body));

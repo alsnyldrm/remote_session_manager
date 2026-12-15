@@ -19,6 +19,35 @@
     !insertmacro CheckInstalledAppRunning
   !macroend
 !else
+  LangString RsmStillOpen 1033 "Remote Session Manager is still open. The update could not finish."
+  LangString RsmStillOpen 1055 "Remote Session Manager hâlâ açık. Güncelleme tamamlanamadı."
+  LangString RsmPending 1033 "Will update"
+  LangString RsmPending 1055 "Güncellenecek"
+  LangString RsmInstalling 1033 "Installing update ${VERSION}"
+  LangString RsmInstalling 1055 "${VERSION} güncellemesi yükleniyor"
+  LangString RsmRestart 1033 "The app will reopen when installation finishes."
+  LangString RsmRestart 1055 "Kurulum tamamlandığında uygulama yeniden açılacak."
+  LangString RsmPreparing 1033 "Preparing installation files…"
+  LangString RsmPreparing 1055 "Kurulum dosyaları hazırlanıyor…"
+  LangString RsmInstalled 1033 "Remote Session Manager has been installed."
+  LangString RsmInstalled 1055 "Remote Session Manager kuruldu."
+  LangString RsmCompleted 1033 "Update ${VERSION} complete."
+  LangString RsmCompleted 1055 "${VERSION} güncellemesi tamamlandı."
+  LangString RsmUpdating 1033 "Updating"
+  LangString RsmUpdating 1055 "Güncelleniyor"
+  LangString RsmLaunchFailed 1033 "Update installed. Remote Session Manager could not restart automatically."
+  LangString RsmLaunchFailed 1055 "Güncelleme yüklendi. Remote Session Manager otomatik olarak açılamadı."
+  LangString RsmUpdated 1033 "Updated"
+  LangString RsmUpdated 1055 "Güncellendi"
+
+  !macro preInit
+    StrCpy $LANGUAGE 1033
+    ${IfNot} ${Silent}
+    ${AndIfNot} ${UAC_IsInnerInstance}
+      !insertmacro MUI_LANGDLL_DISPLAY
+    ${EndIf}
+  !macroend
+
   Var rsmFinishText
   Var rsmAutomaticUpdate
   Var rsmUpgradeDirectory
@@ -28,6 +57,22 @@
   !define MUI_FINISHPAGE_TEXT_LARGE
 
   !macro customInit
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+      FileOpen $0 "$APPDATA\Remote Session Manager\language.txt" r
+      ${If} ${Errors}
+        ClearErrors
+        FileOpen $0 "$INSTDIR\resources\language.txt" r
+      ${EndIf}
+      ${IfNot} ${Errors}
+        FileRead $0 $1
+        FileClose $0
+        ${If} $1 == "tr"
+          StrCpy $LANGUAGE 1055
+        ${EndIf}
+      ${EndIf}
+      ClearErrors
+    ${EndIf}
     # RsmUpdate also passes these flags in already installed versions.
     ${If} ${Silent}
     ${AndIf} ${isUpdated}
@@ -36,7 +81,6 @@
       StrCpy $rsmUpgradeDirectory $INSTDIR
       SetSilent normal
       SetAutoClose true
-      StrCpy $LANGUAGE ${LANG_TURKISH}
     ${EndIf}
   !macroend
 
@@ -77,7 +121,7 @@
         IntOp $1 $1 + 1
       ${LoopUntil} $1 >= 25
       ${If} $0 == 0
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Remote Session Manager hâlâ açık. Güncelleme tamamlanamadı."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(RsmStillOpen)"
         SetErrorLevel 2
         Quit
       ${EndIf}
@@ -122,7 +166,7 @@
       IntOp $4 $4 - $2
       IntOp $2 $2 - 8
       # WS_CHILD | SS_RIGHT. Fresh installations leave the control hidden.
-      System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "Güncellenecek", i 0x40000002, i r4, i r1, i r2, i r3, p $HWNDPARENT, p 0, p 0, p 0) p.s'
+      System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "$(RsmPending)", i 0x40000002, i r4, i r1, i r2, i r3, p $HWNDPARENT, p 0, p 0, p 0) p.s'
       Pop $upgradeLabel
       ${If} $upgradeLabel P<> 0
         GetDlgItem $0 $HWNDPARENT 1038
@@ -141,8 +185,8 @@
       ${If} $rsmAutomaticUpdate == "1"
         # The assisted view's directory callback can otherwise append another folder.
         StrCpy $INSTDIR $rsmUpgradeDirectory
-        !insertmacro MUI_HEADER_TEXT "${VERSION} güncellemesi yükleniyor" "Kurulum tamamlandığında uygulama yeniden açılacak."
-        SendMessage $mui.InstFilesPage.Text ${WM_SETTEXT} 0 "STR:Kurulum dosyaları hazırlanıyor…"
+        !insertmacro MUI_HEADER_TEXT "$(RsmInstalling)" "$(RsmRestart)"
+        SendMessage $mui.InstFilesPage.Text ${WM_SETTEXT} 0 "STR:$(RsmPreparing)"
         GetDlgItem $0 $HWNDPARENT 1  # Next / Close
         ShowWindow $0 ${SW_HIDE}
         GetDlgItem $0 $HWNDPARENT 2  # Cancel
@@ -154,13 +198,13 @@
         Return
       ${EndIf}
       Call CheckUpgradeTarget
-      StrCpy $rsmFinishText "Remote Session Manager kuruldu."
+      StrCpy $rsmFinishText "$(RsmInstalled)"
       ${If} $replacingInstall == 1
-        StrCpy $rsmFinishText "${VERSION} güncellemesi tamamlandı."
+        StrCpy $rsmFinishText "$(RsmCompleted)"
       ${EndIf}
       ${If} $upgradeLabel P<> 0
         ${If} $replacingInstall == 1
-          SendMessage $upgradeLabel ${WM_SETTEXT} 0 "STR:Güncelleniyor"
+          SendMessage $upgradeLabel ${WM_SETTEXT} 0 "STR:$(RsmUpdating)"
           ShowWindow $upgradeLabel ${SW_SHOW}
         ${Else}
           ShowWindow $upgradeLabel ${SW_HIDE}
@@ -203,16 +247,23 @@
         ${StdUtils.ExecShellAsUser} $0 "$appExe" "open" "--updated"
         ${If} $0 != "ok"
         ${AndIf} $0 != "fallback"
-          MessageBox MB_OK|MB_ICONEXCLAMATION "Güncelleme yüklendi. Remote Session Manager otomatik olarak açılamadı."
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(RsmLaunchFailed)"
         ${EndIf}
       ${EndIf}
     FunctionEnd
   !macroend
 
   !macro customInstall
+    FileOpen $0 "$INSTDIR\resources\language.txt" w
+    ${If} $LANGUAGE == 1055
+      FileWrite $0 "tr"
+    ${Else}
+      FileWrite $0 "en"
+    ${EndIf}
+    FileClose $0
     ${If} $upgradeLabel P<> 0
     ${AndIf} $replacingInstall == 1
-      SendMessage $upgradeLabel ${WM_SETTEXT} 0 "STR:Güncellendi"
+      SendMessage $upgradeLabel ${WM_SETTEXT} 0 "STR:$(RsmUpdated)"
     ${EndIf}
   !macroend
 !endif

@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, open as openFile, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const FILE = /^([0-9a-f-]{36})\.rsmrec$/;
 const META_LIMIT = 16 * 1024;
 
 function location(directory, uid, id) {
-  requireValue(ID.test(uid) && ID.test(id), 'Oturum kaydı bulunamadı.', 404);
+  requireValue(ID.test(uid) && ID.test(id), tx('Oturum kaydı bulunamadı.'), 404);
   return path.join(directory, uid, id + '.rsmrec');
 }
 
@@ -157,7 +158,7 @@ async function exactRead(file, bytes) {
   let offset = 0;
   while (offset < bytes.length) {
     const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, null);
-    if (!bytesRead) throw new UserError(400, 'Oturum kaydı eksik veya hasarlı.');
+    if (!bytesRead) throw new UserError(400, tx('Oturum kaydı eksik veya hasarlı.'));
     offset += bytesRead;
   }
   return bytes;
@@ -166,11 +167,11 @@ async function exactRead(file, bytes) {
 export async function playback(directory, uid, id, key) {
   let file;
   try { file = await openFile(location(directory, uid, id), 'r'); }
-  catch { throw new UserError(404, 'Oturum kaydı açılamadı.'); }
+  catch { throw new UserError(404, tx('Oturum kaydı açılamadı.')); }
   try {
     const size = (await file.stat()).size;
     requireValue(size > MAGIC.length && size <= MAX_FILE && MAGIC.equals(await exactRead(file, Buffer.alloc(MAGIC.length))),
-      'Oturum kaydı biçimi geçersiz.');
+      tx('Oturum kaydı biçimi geçersiz.'));
     return new Reader(file, uid, id, key, size);
   } catch (error) { await file.close(); throw error; }
 }
@@ -190,20 +191,20 @@ class Reader {
   }
 
   async next() {
-    requireValue(!this.closed && !this.busy, 'Kayıt oynatımı sona erdi.');
+    requireValue(!this.closed && !this.busy, tx('Kayıt oynatımı sona erdi.'));
     this.busy = true;
     try {
       const length = (await exactRead(this.file, Buffer.alloc(4))).readUInt32BE();
       this.offset += 4 + length;
-      requireValue(length >= 101 && length <= JPEG_LIMIT + 128 && this.offset <= this.size, 'Oturum kaydı hasarlı.');
+      requireValue(length >= 101 && length <= JPEG_LIMIT + 128 && this.offset <= this.size, tx('Oturum kaydı hasarlı.'));
       const payload = open(this.key, frameContext(this.uid, this.id, this.index), await exactRead(this.file, Buffer.alloc(length)));
       if (payload[0] === 0) {
         requireValue(payload.length === 9 && this.offset === this.size && payload.readUInt32BE(1) === this.index,
-          'Oturum kaydı sona ermeden kesilmiş.');
+          tx('Oturum kaydı sona ermeden kesilmiş.'));
         await this.close();
         return { ended: true };
       }
-      requireValue(payload[0] === 1 && payload.length > 9 && payload[5] === 0xff && payload[6] === 0xd8, 'Oturum kaydı çerçevesi geçersiz.');
+      requireValue(payload[0] === 1 && payload.length > 9 && payload[5] === 0xff && payload[6] === 0xd8, tx('Oturum kaydı çerçevesi geçersiz.'));
       this.index++;
       const now = payload.readUInt32BE(1);
       const wait = Math.max(0, now - this.previous);

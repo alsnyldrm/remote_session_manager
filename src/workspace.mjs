@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { SHELL_OPTIONS, shellOptions, serialPath } from './shell/options.mjs';
 import { automation, publicAutomation, shellSpace, validateShell } from './shell/data.mjs';
 import { randomUUID } from 'node:crypto';
@@ -46,46 +47,46 @@ function int(value, min, max, message) {
 }
 
 export function hostname(value) {
-  const host = str(value, 255, 'Sunucu adı veya IP adresi geçersiz.', { required: true });
+  const host = str(value, 255, tx('Sunucu adı veya IP adresi geçersiz.'), { required: true });
   const unwrapped = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  requireValue(isIP(unwrapped) || /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(unwrapped), 'Sunucu adı veya IP adresi geçersiz.');
+  requireValue(isIP(unwrapped) || /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(unwrapped), tx('Sunucu adı veya IP adresi geçersiz.'));
   return unwrapped;
 }
 
 function style(body, current = {}) {
   const color = body.color ?? current.color ?? '';
   const icon = body.icon ?? current.icon ?? '';
-  requireValue(typeof color === 'string' && COLOR.test(color), 'Renk kodu geçersiz.');
-  requireValue(typeof icon === 'string' && ICON.test(icon), 'Simge adı geçersiz.');
+  requireValue(typeof color === 'string' && COLOR.test(color), tx('Renk kodu geçersiz.'));
+  requireValue(typeof icon === 'string' && ICON.test(icon), tx('Simge adı geçersiz.'));
   return { color, icon };
 }
 
 function options(incoming, current = OPTIONS) {
-  requireValue(incoming == null || (typeof incoming === 'object' && !Array.isArray(incoming)), 'Bağlantı seçenekleri geçersiz.');
+  requireValue(incoming == null || (typeof incoming === 'object' && !Array.isArray(incoming)), tx('Bağlantı seçenekleri geçersiz.'));
   const result = { ...OPTIONS, ...current };
   for (const [key, fallback] of Object.entries(OPTIONS)) {
     const value = incoming?.[key];
     if (value === undefined) continue;
     if (typeof fallback === 'boolean') {
-      requireValue(typeof value === 'boolean', 'Bağlantı seçenekleri geçersiz.');
+      requireValue(typeof value === 'boolean', tx('Bağlantı seçenekleri geçersiz.'));
       result[key] = value;
     } else if (key === 'gateway_port') {
-      result[key] = int(value, 1, 65535, 'Gateway portu geçersiz.');
+      result[key] = int(value, 1, 65535, tx('Gateway portu geçersiz.'));
     } else {
       const cleaned = typeof fallback === 'number'
-        ? int(value, 1, 64, 'Renk derinliği geçersiz.')
-        : str(value, 500, 'Bağlantı seçeneği çok uzun.');
-      requireValue(!CHOICES[key] || CHOICES[key].includes(cleaned), 'Bağlantı seçeneği desteklenmiyor.');
+        ? int(value, 1, 64, tx('Renk derinliği geçersiz.'))
+        : str(value, 500, tx('Bağlantı seçeneği çok uzun.'));
+      requireValue(!CHOICES[key] || CHOICES[key].includes(cleaned), tx('Bağlantı seçeneği desteklenmiyor.'));
       result[key] = cleaned;
     }
   }
   requireValue(result.authentication !== 'smartcard' || ['any', 'nla', 'nla-ext', 'tls'].includes(result.security),
-    'Akıllı kartla giriş için Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.');
+    tx('Akıllı kartla giriş için Otomatik, NLA, NLA genişletilmiş veya TLS güvenliğini seçin.'));
   if (result.gateway_host) result.gateway_host = hostname(result.gateway_host);
-  if (result.vm_id) requireValue(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.vm_id), 'VMConnect makine kimliği geçersiz.');
-  if (result.wol_broadcast) requireValue(isIP(result.wol_broadcast) === 4, 'Wake-on-LAN yayın adresi IPv4 olmalıdır.');
-  if (result.wol_mac) requireValue(/^(?:[a-f0-9]{2}([:-]))(?:[a-f0-9]{2}\1){4}[a-f0-9]{2}$|^[a-f0-9]{12}$/i.test(result.wol_mac), 'Wake-on-LAN MAC adresi geçersiz.');
-  requireValue(!(result.multimon && result.remote_app), 'Çoklu monitör ile RemoteApp ayrı ayrı kullanılabilir.');
+  if (result.vm_id) requireValue(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.vm_id), tx('VMConnect makine kimliği geçersiz.'));
+  if (result.wol_broadcast) requireValue(isIP(result.wol_broadcast) === 4, tx('Wake-on-LAN yayın adresi IPv4 olmalıdır.'));
+  if (result.wol_mac) requireValue(/^(?:[a-f0-9]{2}([:-]))(?:[a-f0-9]{2}\1){4}[a-f0-9]{2}$|^[a-f0-9]{12}$/i.test(result.wol_mac), tx('Wake-on-LAN MAC adresi geçersiz.'));
+  requireValue(!(result.multimon && result.remote_app), tx('Çoklu monitör ile RemoteApp ayrı ayrı kullanılabilir.'));
   return result;
 }
 
@@ -102,7 +103,7 @@ function newFields(key, profileId, id, body, current = {}, names) {
     if (secret && body['clear_' + field] === true) { delete next[field]; continue; }
     if (body[field] == null || (secret && body[field] === '')) continue;
     const value = str(body[field], fieldLimit(field),
-      'Kimlik bilgisi alanı geçersiz.', { trim: false });
+      tx('Kimlik bilgisi alanı geçersiz.'), { trim: false });
     if (value) next[field] = sealText(key, fieldContext(profileId, id, field), value);
     else delete next[field];
   }
@@ -121,7 +122,7 @@ export function rekeyRecord(row, source, target, passwords) {
 }
 
 export function validateTransferWorkspace({ doc, key }) {
-  const invalid = 'Dosyanın çalışma alanı verileri geçersiz.';
+  const invalid = tx('Dosyanın çalışma alanı verileri geçersiz.');
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
   const id = (value) => typeof value === 'string' && ID.test(value);
   const stamp = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
@@ -140,7 +141,7 @@ export function validateTransferWorkspace({ doc, key }) {
   if (timezone != null) {
     requireValue(typeof timezone === 'string' && timezone.length <= 100, invalid);
     try { new Intl.DateTimeFormat('tr-TR', { timeZone: timezone }); }
-    catch { throw new UserError(400, 'Dosyadaki saat dilimi geçersiz.'); }
+    catch { throw new UserError(400, tx('Dosyadaki saat dilimi geçersiz.')); }
   }
   const ids = new Set();
   for (const rows of [space.folders, space.credentials, space.connections, space.recordings]) {
@@ -166,7 +167,7 @@ export function validateTransferWorkspace({ doc, key }) {
   for (let index = 0; index < queue.length; index++) {
     for (const child of children.get(queue[index]) ?? []) queue.push(child);
   }
-  requireValue(queue.length === folders.size, 'Dosyadaki klasör ağacı geçersiz.');
+  requireValue(queue.length === folders.size, tx('Dosyadaki klasör ağacı geçersiz.'));
 
   for (const row of space.connections) {
     str(row.name, 200, invalid, { required: true });
@@ -197,7 +198,7 @@ export function validateTransferWorkspace({ doc, key }) {
         requireValue((names.includes(name) || (name === 'automation' && row.protocol !== 'rdp')) && typeof blob === 'string' && blob.length <= (name==='automation'?1100000:5000), invalid);
         let value;
         try { value = openText(key, fieldContext(profile.id, row.id, name), blob); }
-        catch { throw new UserError(400, 'Dosyadaki kayıtlı kimlik bilgileri doğrulanamadı.'); }
+        catch { throw new UserError(400, tx('Dosyadaki kayıtlı kimlik bilgileri doğrulanamadı.')); }
         str(value, fieldLimit(name), invalid, { trim: false });
       }
     }
@@ -229,14 +230,14 @@ function publicRecord(key, uid, row, names) {
   return { ...record, protocol:record.host ? record.protocol ?? 'rdp' : record.protocol, ...fields(key, uid, row, names), ...(record.host ? publicAutomation(row,key,uid) : {}) };
 }
 
-function find(rows, id, type = 'Kayıt') {
+function find(rows, id, type = tx('Kayıt')) {
   const row = rows.find((candidate) => candidate.id === id);
-  requireValue(row, type + ' bulunamadı.', 404);
+  requireValue(row, type + tx(' bulunamadı.'), 404);
   return row;
 }
 
-function inFolder(space, id) { return id ? find(space.folders, id, 'Klasör').id : null; }
-function withCredential(space, id) { return id ? find(space.credentials, id, 'Kimlik bilgisi').id : null; }
+function inFolder(space, id) { return id ? find(space.folders, id, tx('Klasör')).id : null; }
+function withCredential(space, id) { return id ? find(space.credentials, id, tx('Kimlik bilgisi')).id : null; }
 
 function nested(folders, root) {
   const ids = new Set(root);
@@ -257,47 +258,47 @@ function nested(folders, root) {
 
 function assignParent(space, folder, parentId) {
   const parent = inFolder(space, parentId);
-  requireValue(!parent || !nested(space.folders, [folder]).has(parent), 'Klasör kendi içine veya alt klasörüne taşınamaz.');
+  requireValue(!parent || !nested(space.folders, [folder]).has(parent), tx('Klasör kendi içine veya alt klasörüne taşınamaz.'));
   return parent;
 }
 
 function folderData(space, id, body, current = {}) {
   return {
-    id, name: str(body.name ?? current.name, 200, 'Klasör adı geçersiz.', { required: true }),
+    id, name: str(body.name ?? current.name, 200, tx('Klasör adı geçersiz.'), { required: true }),
     parent_id: assignParent(space, id, body.parent_id === undefined ? current.parent_id : body.parent_id),
-    ...style(body, current), sort: int(body.sort ?? current.sort ?? 0, -1000000, 1000000, 'Klasör sırası geçersiz.'),
+    ...style(body, current), sort: int(body.sort ?? current.sort ?? 0, -1000000, 1000000, tx('Klasör sırası geçersiz.')),
   };
 }
 
 function connectionData(space, key, uid, id, body, current = {}) {
   const protocol=body.protocol ?? current.protocol ?? 'rdp';
-  requireValue(['rdp','ssh','serial'].includes(protocol),'Bağlantı protokolü geçersiz.');
-  requireValue(!current.id || protocol===(current.protocol??'rdp'),'Kayıtlı bağlantının protokolünü değiştirmek için yeni bağlantı oluşturun.');
+  requireValue(['rdp','ssh','serial'].includes(protocol),tx('Bağlantı protokolü geçersiz.'));
+  requireValue(!current.id || protocol===(current.protocol??'rdp'),tx('Kayıtlı bağlantının protokolünü değiştirmek için yeni bağlantı oluşturun.'));
   const host=protocol==='serial'?serialPath(body.host??current.host):hostname(body.host??current.host);
-  const port=int(body.port??current.port??(protocol==='rdp'?3389:protocol==='ssh'?22:1),1,65535,'Bağlantı portu geçersiz.');
+  const port=int(body.port??current.port??(protocol==='rdp'?3389:protocol==='ssh'?22:1),1,65535,tx('Bağlantı portu geçersiz.'));
   const nextOptions=protocol==='rdp'?options(body.options,current.options):shellOptions(body.options??{},current.options);
   const sameEndpoint=current.host===host&&current.port===port&&current.options?.gateway_host===nextOptions.gateway_host&&current.options?.gateway_port===nextOptions.gateway_port;
-  const row={id,protocol,host,port,name:str(body.name??current.name,200,'Bağlantı adı geçersiz.',{required:true}),
+  const row={id,protocol,host,port,name:str(body.name??current.name,200,tx('Bağlantı adı geçersiz.'),{required:true}),
     folder_id:inFolder(space,body.folder_id===undefined?current.folder_id:body.folder_id),
     credential_id:withCredential(space,body.credential_id===undefined?current.credential_id:body.credential_id),options:nextOptions,
-    ...style(body,current),sort:int(body.sort??current.sort??0,-1000000,1000000,'Bağlantı sırası geçersiz.'),
+    ...style(body,current),sort:int(body.sort??current.sort??0,-1000000,1000000,tx('Bağlantı sırası geçersiz.')),
     favorite:typeof body.favorite==='boolean'?body.favorite:Boolean(current.favorite),last_connected_at:current.last_connected_at??null,
     cert_fingerprint:sameEndpoint?current.cert_fingerprint??null:null,secrets:newFields(key,uid,id,body,current.secrets,CONN_FIELDS)};
   if (body.palette_id !== undefined || current.palette_id !== undefined) {
     row.palette_id = body.palette_id === undefined ? current.palette_id : body.palette_id;
-    requireValue(row.palette_id === null || palettesOf(space).some((palette) => palette.id === row.palette_id), 'Bağlantı için geçerli bir renk paleti seçin.');
+    requireValue(row.palette_id === null || palettesOf(space).some((palette) => palette.id === row.palette_id), tx('Bağlantı için geçerli bir renk paleti seçin.'));
   }
   if(protocol!=='rdp'){
     row.auth_method=body.auth_method??current.auth_method??'password';
-    requireValue(['password','publickey','keyboard','ask'].includes(row.auth_method),'SSH kimlik yöntemi geçersiz.');
+    requireValue(['password','publickey','keyboard','ask'].includes(row.auth_method),tx('SSH kimlik yöntemi geçersiz.'));
     row.key_id=body.key_id===undefined?current.key_id??null:body.key_id||null;
-    if(row.key_id)find(shellSpace(space).keys,row.key_id,'SSH anahtarı');
+    if(row.key_id)find(shellSpace(space).keys,row.key_id,tx('SSH anahtarı'));
     row.jump_session_id=body.jump_session_id===undefined?current.jump_session_id??null:body.jump_session_id||null;
     let jump=row.jump_session_id,seen=new Set([id]);
-    while(jump){requireValue(!seen.has(jump),'Atlama sunucusu döngüsü oluşamaz.');seen.add(jump);const target=find(space.connections,jump,'Atlama sunucusu');requireValue(target.protocol==='ssh','Atlama sunucusu SSH bağlantısı olmalı.');jump=target.jump_session_id;}
+    while(jump){requireValue(!seen.has(jump),tx('Atlama sunucusu döngüsü oluşamaz.'));seen.add(jump);const target=find(space.connections,jump,tx('Atlama sunucusu'));requireValue(target.protocol==='ssh',tx('Atlama sunucusu SSH bağlantısı olmalı.'));jump=target.jump_session_id;}
     if(body.options?.auth_profile_id!==undefined)row.credential_id=withCredential(space,body.options.auth_profile_id||null);
     row.options.auth_profile_id=row.credential_id||'';
-    row.description=str(body.description??current.description??'',2000,'Açıklama çok uzun.',{trim:false});
+    row.description=str(body.description??current.description??'',2000,tx('Açıklama çok uzun.'),{trim:false});
     const a=automation(body,current,key,uid,id);if(a)row.secrets.automation=a;
   }
   return row;
@@ -316,7 +317,7 @@ function removeFolders(space, ids) {
 function validList(input, max) {
   if (input == null) return [];
   requireValue(Array.isArray(input) && input.length <= max && input.every((id) => typeof id === 'string' && id.length <= 64),
-    'Seçim geçersiz.');
+    tx('Seçim geçersiz.'));
   return input;
 }
 
@@ -334,7 +335,7 @@ export function workspace(space, key, uid, method, route, body) {
       return {count:rows.length};
     }
     if(method==='GET'&&!id)return connections.filter(r=>r.protocol==='ssh').map(connPublic);
-    if(id&&id!=='import')requireValue(connections.some(r=>r.id===id&&r.protocol==='ssh'),'SSH bağlantısı bulunamadı.',404);
+    if(id&&id!=='import')requireValue(connections.some(r=>r.id===id&&r.protocol==='ssh'),tx('SSH bağlantısı bulunamadı.'),404);
     body={...body,protocol:'ssh'};kind='connections';
   }
   if (method === 'GET' && kind === 'tree' && !id) return { folders, connections: connections.map(connPublic), sessions: connections.filter(r=>r.protocol==='ssh').map(connPublic), defaults: OPTIONS };
@@ -344,20 +345,20 @@ export function workspace(space, key, uid, method, route, body) {
   }
   if (kind === 'credentials' && !command) {
     if (method === 'DELETE') {
-      const old = find(credentials, id, 'Kimlik bilgisi');
+      const old = find(credentials, id, tx('Kimlik bilgisi'));
       space.credentials = credentials.filter((row) => row !== old);
       for (const row of connections) if (row.credential_id === id) {row.credential_id = null;if(row.protocol&&row.protocol!=='rdp')row.options.auth_profile_id='';}
       return { ok: true };
     }
     if ((method === 'PUT' && id) || (method === 'POST' && !id)) {
-      const old = id ? find(credentials, id, 'Kimlik bilgisi') : null;
-      const row = { id: id ?? randomUUID(), name: str(body.name ?? old?.name, 200, 'Kimlik bilgisi adı geçersiz.', { required: true }) };
+      const old = id ? find(credentials, id, tx('Kimlik bilgisi')) : null;
+      const row = { id: id ?? randomUUID(), name: str(body.name ?? old?.name, 200, tx('Kimlik bilgisi adı geçersiz.'), { required: true }) };
       const protocol = body.protocol ?? old?.protocol;
-      requireValue(protocol == null || ['rdp', 'ssh'].includes(protocol), 'Kimlik bilgisi protokolü geçersiz.');
+      requireValue(protocol == null || ['rdp', 'ssh'].includes(protocol), tx('Kimlik bilgisi protokolü geçersiz.'));
       if (protocol) row.protocol = protocol;
       row.secrets = newFields(key, uid, row.id, body, old?.secrets, FIELDS);
-      row.auth_method=body.auth_method??old?.auth_method??'password';requireValue(['password','publickey','keyboard','ask'].includes(row.auth_method),'Kimlik yöntemi geçersiz.');
-      row.key_id=body.key_id===undefined?old?.key_id??null:body.key_id||null;if(row.key_id)find(shellSpace(space).keys,row.key_id,'SSH anahtarı');
+      row.auth_method=body.auth_method??old?.auth_method??'password';requireValue(['password','publickey','keyboard','ask'].includes(row.auth_method),tx('Kimlik yöntemi geçersiz.'));
+      row.key_id=body.key_id===undefined?old?.key_id??null:body.key_id||null;if(row.key_id)find(shellSpace(space).keys,row.key_id,tx('SSH anahtarı'));
       if (old) Object.assign(old, row);
       else credentials.push(row);
       return credPublic(row);
@@ -367,7 +368,7 @@ export function workspace(space, key, uid, method, route, body) {
     if (method === 'POST' && id === 'bulk') {
       const requested = new Set(validList(body.ids, 2000));
       const ids = new Set(folders.filter((row) => requested.has(row.id)).map((row) => row.id));
-      requireValue(ids.size, 'Klasör bulunamadı.', 404);
+      requireValue(ids.size, tx('Klasör bulunamadı.'), 404);
       const scope = nested(folders, ids);
       if (body.action === 'delete') return { ...removeFolders(space, scope), count: scope.size };
       if (body.action === 'move') {
@@ -375,7 +376,7 @@ export function workspace(space, key, uid, method, route, body) {
         for (const row of folders) if (ids.has(row.id)) row.parent_id = parents.get(row.id);
         return { ok: true, count: ids.size };
       }
-      requireValue(body.action === 'style', 'Klasör işlemi geçersiz.');
+      requireValue(body.action === 'style', tx('Klasör işlemi geçersiz.'));
       const choice = body.include_children ? scope : ids;
       for (const row of folders) if (choice.has(row.id)) Object.assign(row, style(body, row));
       if (body.include_connections && body.color !== undefined) {
@@ -383,9 +384,9 @@ export function workspace(space, key, uid, method, route, body) {
       }
       return { ok: true, count: choice.size };
     }
-    if (method === 'DELETE') return removeFolders(space, nested(folders, [find(folders, id, 'Klasör').id]));
+    if (method === 'DELETE') return removeFolders(space, nested(folders, [find(folders, id, tx('Klasör')).id]));
     if ((method === 'PUT' && id) || (method === 'POST' && !id)) {
-      const old = id ? find(folders, id, 'Klasör') : null;
+      const old = id ? find(folders, id, tx('Klasör')) : null;
       const row = folderData(space, id ?? randomUUID(), body, old ?? {});
       if (old) Object.assign(old, row);
       else folders.push(row);
@@ -408,7 +409,7 @@ export function workspace(space, key, uid, method, route, body) {
         const folder = inFolder(space, body.folder_id);
         for (const row of rows) row.folder_id = folder;
       } else {
-        requireValue(body.action === 'update', 'Bağlantı işlemi geçersiz.');
+        requireValue(body.action === 'update', tx('Bağlantı işlemi geçersiz.'));
         for (const row of rows) {
           Object.assign(row, connectionData(space, key, uid, row.id, {
             options: body.options, color: body.color, icon: body.icon, favorite: body.favorite, folder_id: body.folder_id,
@@ -420,7 +421,7 @@ export function workspace(space, key, uid, method, route, body) {
       return { ok: true, count: rows.length };
     }
     if (method === 'POST' && command === 'duplicate') {
-      const old = find(connections, id, 'Bağlantı');
+      const old = find(connections, id, tx('Bağlantı'));
       const next = { ...structuredClone(old), id: randomUUID(), name: old.name.slice(0, 190) + ' (Kopya)', last_connected_at: null, favorite: false };
       next.secrets = newFields(key, uid, next.id, fields(key, uid, old, CONN_FIELDS, true), {}, CONN_FIELDS);
       if(old.secrets.automation)next.secrets.automation=sealText(key,fieldContext(uid,next.id,'automation'),openText(key,fieldContext(uid,old.id,'automation'),old.secrets.automation));
@@ -428,24 +429,24 @@ export function workspace(space, key, uid, method, route, body) {
       return connPublic(next);
     }
     if (method === 'DELETE' && command === 'certificate') {
-      find(connections, id, 'Bağlantı').cert_fingerprint = null;
+      find(connections, id, tx('Bağlantı')).cert_fingerprint = null;
       return { ok: true };
     }
     if (method === 'DELETE' && id && !command) {
-      const row = find(connections, id, 'Bağlantı');
+      const row = find(connections, id, tx('Bağlantı'));
       space.connections = connections.filter((candidate) => candidate !== row);
       unlinkJumps(space);
       return { ok: true };
     }
     if (!command && ((method === 'PUT' && id) || (method === 'POST' && !id))) {
-      const old = id ? find(connections, id, 'Bağlantı') : null;
+      const old = id ? find(connections, id, tx('Bağlantı')) : null;
       const row = connectionData(space, key, uid, id ?? randomUUID(), body, old ?? {});
       if (old) Object.assign(old, row);
       else connections.push(row);
       return connPublic(row);
     }
   }
-  throw new UserError(404, 'İşlem bulunamadı.');
+  throw new UserError(404, tx('İşlem bulunamadı.'));
 }
 
 export function importCsvEntries(space, key, uid, { entries, skipped }, folderId = null) {
@@ -487,7 +488,7 @@ export function importCsvEntries(space, key, uid, { entries, skipped }, folderId
     try { row = connectionData(space, key, uid, randomUUID(), { ...entry.connection, folder_id: parent }); }
     catch (error) {
       if (!(error instanceof UserError)) throw error;
-      throw new UserError(error.status, 'Satır ' + entry.line + ': ' + error.message);
+      throw new UserError(error.status, tx('Satır ') + entry.line + ': ' + error.message);
     }
     const unique = address(parent, row);
     if (existing.has(unique)) result.duplicates++;
@@ -521,7 +522,7 @@ export function importCsvEntries(space, key, uid, { entries, skipped }, folderId
 }
 
 export function rdpConnection(space, key, uid, id, includeCredentials = false) {
-  const row = find(space.connections, id, 'Bağlantı');
+  const row = find(space.connections, id, tx('Bağlantı'));
   const { secrets, ...record } = row;
   if (!includeCredentials) return record;
   const useCard = row.options.authentication === 'smartcard';
@@ -536,21 +537,21 @@ export function rdpConnection(space, key, uid, id, includeCredentials = false) {
 }
 
 export function quickSshConnection(space, key, uid, target) {
-  requireValue(target && typeof target === 'object' && !Array.isArray(target), 'SSH hedefi geçersiz.');
+  requireValue(target && typeof target === 'object' && !Array.isArray(target), tx('SSH hedefi geçersiz.'));
   const host = hostname(target.host);
-  const port = int(target.port ?? 22, 1, 65535, 'SSH bağlantı portu geçersiz.');
-  const username = str(target.username ?? '', 300, 'SSH kullanıcı adı geçersiz.');
-  const profile = target.credential_id ? find(space.credentials, target.credential_id, 'Kimlik bilgisi') : null;
-  requireValue(!profile?.protocol || profile.protocol === 'ssh', 'Hızlı bağlantı için bir SSH kimliği seçin.');
+  const port = int(target.port ?? 22, 1, 65535, tx('SSH bağlantı portu geçersiz.'));
+  const username = str(target.username ?? '', 300, tx('SSH kullanıcı adı geçersiz.'));
+  const profile = target.credential_id ? find(space.credentials, target.credential_id, tx('Kimlik bilgisi')) : null;
+  requireValue(!profile?.protocol || profile.protocol === 'ssh', tx('Hızlı bağlantı için bir SSH kimliği seçin.'));
   const credentials = profile ? fields(key, uid, profile, ['username', 'password'], true) : { username, password: '' };
-  requireValue(!username || credentials.username === username, 'Seçilen SSH kimliğinin kullanıcı adı farklı.');
+  requireValue(!username || credentials.username === username, tx('Seçilen SSH kimliğinin kullanıcı adı farklı.'));
   return { protocol: 'ssh', name: host, host, port, credentials, options: shellOptions(),
     auth_method: profile?.auth_method ?? 'password', key_id: profile?.key_id ?? null };
 }
 
 export function registerTrust(space, id, endpoint, fingerprint) {
-  const row = find(space.connections, id, 'Bağlantı');
-  requireValue(endpoint === endpointOf(row) && PINNED.test(fingerprint), 'Bağlantı adresi veya parmak izi değişti.');
+  const row = find(space.connections, id, tx('Bağlantı'));
+  requireValue(endpoint === endpointOf(row) && PINNED.test(fingerprint), tx('Bağlantı adresi veya parmak izi değişti.'));
   row.cert_fingerprint = fingerprint;
 }
 

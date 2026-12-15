@@ -267,7 +267,9 @@ internal sealed class SmartcardNla : IDisposable
         var info = new PromptInfo {
             Size = Marshal.SizeOf(typeof(PromptInfo)), Parent = parent,
             Caption = "Remote Session Manager",
-            Message = host + " uzak masaüstü bağlantısı için akıllı kart sertifikanızı seçin."
+            Message = Environment.GetEnvironmentVariable("RSM_UI_LANGUAGE") != "tr"
+                ? "Select your smart card certificate to connect to " + host + "."
+                : host + " uzak masaüstü bağlantısı için akıllı kart sertifikanızı seçin."
         };
         IntPtr credentials;
         uint size;

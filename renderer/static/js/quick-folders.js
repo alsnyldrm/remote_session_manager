@@ -1,3 +1,4 @@
+import { tx, language } from './language.js';
 // Hızlı komutların gerçek klasör ağacı; kullanıcı verileri yalnız API/bellekte tutulur.
 import { state } from './api.js';
 
@@ -27,8 +28,8 @@ export function quickFolderOptions(exclude = null) {
     changed = false;
     for (const f of folders) if (hidden.has(f.parent_id) && !hidden.has(f.id)) { hidden.add(f.id); changed = true; }
   }
-  return [{ value: '', label: 'Hızlı Komutlar (kök)' }, ...folders.filter((f) => !hidden.has(f.id))
-    .map((f) => ({ value: f.id, label: quickFolderPath(f.id) })).sort((a, b) => a.label.localeCompare(b.label, 'tr'))];
+  return [{ value: '', label: tx('Hızlı Komutlar (kök)') }, ...folders.filter((f) => !hidden.has(f.id))
+    .map((f) => ({ value: f.id, label: quickFolderPath(f.id) })).sort((a, b) => a.label.localeCompare(b.label, language))];
 }
 
 export function quickSetMenu(currentId, choose) {
@@ -37,7 +38,7 @@ export function quickSetMenu(currentId, choose) {
     return [
       ...folders.map((f) => ({ label: f.name, icon: 'folder', submenu: () => {
         const children = walk(f.id, new Set([...seen, f.id]));
-        return children.length ? children : [{ label: 'Boş klasör', disabled: true }];
+        return children.length ? children : [{ label: tx('Boş klasör'), disabled: true }];
       } })),
       ...state.quick.sets.filter((s) => (s.folder_id || null) === parent)
         .map((s) => ({ label: s.name, icon: 'bolt', checked: s.id === currentId, action: () => choose(s) })),

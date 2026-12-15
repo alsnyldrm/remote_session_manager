@@ -1,3 +1,4 @@
+import { tx } from '../renderer/static/js/language.js';
 import { constants } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, open as openFile, readdir, realpath, rename, rm, rmdir, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -28,15 +29,15 @@ export async function readBounded(file, limit) {
   const handle = await openFile(file, 'r');
   try {
     const info = await handle.stat();
-    requireValue(info.isFile() && info.size <= limit, 'Yerel veri dosyası geçersiz veya boyut sınırını aşıyor.');
+    requireValue(info.isFile() && info.size <= limit, tx('Yerel veri dosyası geçersiz veya boyut sınırını aşıyor.'));
     const output = Buffer.alloc(info.size);
     let offset = 0;
     while (offset < output.length) {
       const { bytesRead } = await handle.read(output, offset, output.length - offset, offset);
-      requireValue(bytesRead, 'Yerel veri dosyası okunurken değişti.');
+      requireValue(bytesRead, tx('Yerel veri dosyası okunurken değişti.'));
       offset += bytesRead;
     }
-    requireValue((await handle.stat()).size === info.size, 'Yerel veri dosyası okunurken değişti.');
+    requireValue((await handle.stat()).size === info.size, tx('Yerel veri dosyası okunurken değişti.'));
     return output;
   } finally { await handle.close(); }
 }
@@ -57,7 +58,7 @@ export async function atomicWrite(file, bytes, beforeCommit) {
 export function encodeConfig(doc, fileKey, salt, key, transfer) {
   const bytes = Buffer.from(JSON.stringify({ doc, dataKey: key.toString('base64'), transfer }), 'utf8');
   try {
-    requireValue(bytes.length <= MAX_CONFIG_BYTES - 1024, 'Yerel çalışma alanı sınırı aşıldı.');
+    requireValue(bytes.length <= MAX_CONFIG_BYTES - 1024, tx('Yerel çalışma alanı sınırı aşıldı.'));
     return Buffer.concat([FORMAT, salt, seal(fileKey, CONTEXT, bytes)]);
   } finally { bytes.fill(0); }
 }
@@ -228,25 +229,25 @@ export class FileStore {
   readConfig() { return readBounded(this.workspace, MAX_CONFIG_BYTES); }
 
   async unlock(password, config) {
-    requireValue(checkVaultPassword(password), 'Kasa şifresini girin.');
+    requireValue(checkVaultPassword(password), tx('Kasa şifresini girin.'));
     const bytes = config ?? await this.readConfig();
     requireValue(bytes.length <= MAX_CONFIG_BYTES && bytes.length >= HEADER_BYTES + 100
-      && bytes.subarray(0, FORMAT.length).equals(FORMAT), 'Taşınabilir çalışma alanı dosyası geçersiz.');
+      && bytes.subarray(0, FORMAT.length).equals(FORMAT), tx('Taşınabilir çalışma alanı dosyası geçersiz.'));
     const salt = Buffer.from(bytes.subarray(FORMAT.length, HEADER_BYTES));
     const fileKey = await configPasswordKey(password, salt);
     let clear;
     try {
       try { clear = open(fileKey, CONTEXT, bytes.subarray(HEADER_BYTES)); }
-      catch { throw new UserError(403, 'Kasa şifresi hatalı veya dosya hasarlı.'); }
+      catch { throw new UserError(403, tx('Kasa şifresi hatalı veya dosya hasarlı.')); }
       let payload;
       try { payload = JSON.parse(clear.toString('utf8')); }
-      catch { throw new UserError(400, 'Çalışma alanı içeriği geçersiz.'); }
+      catch { throw new UserError(400, tx('Çalışma alanı içeriği geçersiz.')); }
       const { doc, dataKey, transfer } = payload ?? {};
       requireValue(doc?.format === 3 && typeof doc.profile?.id === 'string' && doc.profile.prefs
         && ['folders', 'connections', 'credentials', 'recordings'].every((name) => Array.isArray(doc.space?.[name]))
-        && typeof dataKey === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(dataKey), 'Çalışma alanı içeriği geçersiz.');
+        && typeof dataKey === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(dataKey), tx('Çalışma alanı içeriği geçersiz.'));
       requireValue(transfer === undefined || (typeof transfer?.settings === 'boolean' && typeof transfer.avatar === 'boolean'),
-        'Aktarım kapsamı geçersiz.');
+        tx('Aktarım kapsamı geçersiz.'));
       return { doc, salt, fileKey, key: Buffer.from(dataKey, 'base64'), transfer };
     } catch (error) {
       fileKey.fill(0);
@@ -273,7 +274,7 @@ export class FileStore {
     const [directory, parent] = await Promise.all([realpath(this.directory), realpath(path.dirname(file))]);
     const relative = path.relative(directory, parent);
     requireValue(relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative),
-      'Dışa aktarım için kasa klasörünün dışında bir konum seçin.');
+      tx('Dışa aktarım için kasa klasörünün dışında bir konum seçin.'));
     beforeCommit();
     await atomicWrite(path.join(parent, path.basename(file)), bytes, beforeCommit);
   }
@@ -296,7 +297,7 @@ export class FileStore {
       }
       await appendFile(this.auditPath, entry, { mode: 0o600 });
     });
-    this.auditQueue = write.catch(() => { console.warn('Yerel denetim günlüğü yazılamadı.'); });
+    this.auditQueue = write.catch(() => { console.warn(tx('Yerel denetim günlüğü yazılamadı.')); });
     return this.auditQueue;
   }
 

@@ -1,3 +1,4 @@
+import { tx } from '../../renderer/static/js/language.js';
 import { Reader, bytes, concat, le32, packetCheck } from './wire.mjs';
 
 const PCM_GUID = Buffer.from('0100000000001000800000aa00389b71', 'hex');
@@ -75,7 +76,7 @@ export class MicrophoneChannel {
       if (!this.opened) this.send(concat(bytes(4), le32(START_FAILED)));
       this.stop();
       this.index = null;
-      this.notify({ type: 'resource-warning', message: 'Yerel mikrofon açılamadı veya erişim izni verilmedi.' });
+      this.notify({ type: 'resource-warning', message: tx('Yerel mikrofon açılamadı veya erişim izni verilmedi.') });
       return;
     }
     if (!this.opened) {
