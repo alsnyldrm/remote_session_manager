@@ -193,24 +193,29 @@ test('SSH anahtar reddinde kimlik bilgisi gönderilmez; publickey ve klavye doğ
  b.runtime.lock();const keyboardServer=await sshFixture(t,{keyboard:true}),c=bridge(t,area);await openShell(area,c.runtime,keyboardServer.port,{auth_method:'keyboard'});await until(()=>c.events.find(e=>e.t==='connected'));assert.ok(c.events.some(e=>e.t==='prompt'));
 });
 
-test('eski RSA sunucu imzası hedefin parmak izi onayıyla SSH bağlantısı kurar', async (t) => {
+test('eski RSA sunucu imzası tekli ve toplu SSH anahtar politikasına uyar', async (t) => {
   const { privateKey: hostKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const key = parsedPrivate(hostKey.export({ type: 'pkcs8', format: 'pem' }));
   const legacy = await sshFixture(t, { key, hostKeyAlgorithms: ['ssh-rsa'] });
   const jump = await sshFixture(t, { key, hostKeyAlgorithms: ['ssh-rsa', 'rsa-sha2-256'] });
   const area = await vault(t);
   const declined = bridge(t, area, { accept: false });
-  await openShell(area, declined.runtime, legacy.port, { options: { host_key_policy: 'accept' } });
+  const permitted = await openShell(area, declined.runtime, legacy.port, { options: { host_key_policy: 'accept' } });
+  await until(() => declined.events.find((event) => event.t === 'connected'));
+  assert.ok(!declined.events.some((event) => event.t === 'hostkey'));
+  assert.equal(shellSpace(area.service.doc.space).known_hosts.length, 0);
+  await area.service.request('POST', '/api/sessions/bulk', { ids: [permitted.id], action: 'update', options: { host_key_policy: 'ask' } });
+  await declined.runtime.command('open', { id: 'shell-1', generation: 2, connection_id: permitted.id });
   const error = await until(() => declined.events.find((event) => event.t === 'error'));
   assert.equal(declined.events.find((event) => event.t === 'hostkey')?.legacy, true);
   assert.match(error.msg, /anahtarı kabul edilmedi/i);
-  assert.deepEqual(legacy.auth, []);
+  const attempts = legacy.auth.length;
 
   const { runtime, events } = bridge(t, area);
   const strict = await openShell(area, runtime, legacy.port, { options: { host_key_policy: 'reject' } });
   const untrusted = await until(() => events.find((event) => event.t === 'error'));
   assert.match(untrusted.msg, /anahtarı kayıtlı değil/i);
-  assert.deepEqual(legacy.auth, []);
+  assert.equal(legacy.auth.length, attempts);
 
   const hop = await area.service.request('POST', '/api/connections', {
     name: 'Atlama sunucusu', protocol: 'ssh', host: '127.0.0.1', port: jump.port,
@@ -224,6 +229,19 @@ test('eski RSA sunucu imzası hedefin parmak izi onayıyla SSH bağlantısı kur
   await runtime.command('open', { id: 'shell-2', generation: 1, connection_id: strict.id });
   await until(() => events.find((event) => event.id === 'shell-2' && event.t === 'connected'));
   assert.ok(!events.some((event) => event.id === 'shell-2' && event.t === 'hostkey'));
+});
+
+test('SSH sunucusunun kimlik doğrulama duyurusu kabuk çıktısından önce terminale gider', async (t) => {
+  const server = await sshFixture(t, { banner: 'Yetkili erişim\nTürkçe karşılama\x07' });
+  const area = await vault(t);
+  const { runtime, events } = bridge(t, area);
+  await openShell(area, runtime, server.port);
+  await until(() => events.find((event) => event.t === 'data'));
+  const banners = events.filter((event) => event.t === 'banner');
+  assert.equal(banners.length, 1);
+  assert.equal(banners[0].text, 'Yetkili erişim\nTürkçe karşılama\r\n');
+  assert.ok(events.indexOf(banners[0]) < events.findIndex((event) => event.t === 'connected'));
+  assert.equal(Buffer.concat(events.filter((event) => event.t === 'data').map(({ bytes }) => Buffer.from(bytes))).toString(), 'READY>');
 });
 
 test('tekli ve klasör profili kayıtlı parolayı klavye etkileşimli SSH sunucusuna gönderir',async t=>{

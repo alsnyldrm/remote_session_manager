@@ -9,10 +9,10 @@ export function fixtureKey() {
   return parsedPrivate(privateKey.export({ type: 'pkcs8', format: 'pem' }));
 }
 
-export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms}={}) {
+export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms,banner}={}) {
   const sockets=new Set(),inputs=[],auth=[],sizes=[],files=new Map([['/note.txt',{data:Buffer.from('\uFEFFbir\r\niki\r\n'),mode:0o100640,uid:1000,gid:1000,mtime:1700000000}]]);
   const attrs=row=>({mode:row.mode,size:row.data?.length||0,uid:row.uid||1000,gid:row.gid||1000,atime:1700000000,mtime:row.mtime||1700000000});
-  const server=new ssh2.Server({hostKeys:[{key}],algorithms:{serverHostKey:hostKeyAlgorithms}},client=>{
+  const server=new ssh2.Server({hostKeys:[{key}],algorithms:{serverHostKey:hostKeyAlgorithms},banner},client=>{
     sockets.add(client);client.on('error',()=>{});client.on('close',()=>sockets.delete(client));
     client.on('authentication',ctx=>{
       auth.push(ctx.method);

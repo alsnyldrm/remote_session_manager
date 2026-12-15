@@ -122,6 +122,11 @@ export class TermTab {
       case 'status':
         this.term.write(`\x1b[90m${m.msg}\x1b[0m\r\n`);
         break;
+      case 'banner': {
+        const text = m.text.replace(/\r\n?|\n/g, '\r\n');
+        this.term.write(text.endsWith('\r\n') ? text : text + '\r\n');
+        break;
+      }
       case 'hostkey':
         this.hostKeyDialog(m);
         break;

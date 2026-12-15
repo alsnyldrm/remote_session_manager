@@ -111,7 +111,7 @@ export class TerminalSessions {
     const hosts=shellSpace(this.service.doc.space).known_hosts.filter(h=>h.host===conn.host&&h.port===conn.port);
     if(hosts.some(h=>h.fingerprint===fp))return true;
     const changed=hosts.length>0;
-    if(conn.options.host_key_policy==='accept'&&!legacy)return true;
+    if(conn.options.host_key_policy==='accept')return true;
     if(conn.options.host_key_policy==='reject'){
       const reason=changed?'SSH sunucu anahtarı değişti.':'SSH sunucu anahtarı kayıtlı değil.';
       throw new UserError(403,`${conn.host}:${conn.port} — ${reason} Bağlantı reddedildi.`);
@@ -243,6 +243,13 @@ export class TerminalSessions {
       this.guard(r);
       return await new Promise((resolve, reject) => {
         let ready = false;
+        let remainingBanner = 16384;
+        client.on('banner', (message) => {
+          const notice = message.slice(0, remainingBanner);
+          remainingBanner -= notice.length;
+          const text = notice.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
+          if (text.trim()) this.event(r, { t: 'banner', text });
+        });
         client.on('error', (error) => {
           if (!ready) reject(error);
           else if (!r.closed) {
@@ -299,6 +306,7 @@ export class TerminalSessions {
       await callback(stream,'open');this.guard(r);await callback(stream,'set',{dtr:o.dtr,rts:o.rts});this.guard(r);this.connected(r,{protocol:'serial',host:r.conn.host,username:'',baud_rate:o.baud_rate});
     }else{
       r.conn=await this.selectProfile(r,r.conn);
+      this.event(r,{t:'status',msg:`${r.conn.host}:${r.conn.port} adresine bağlanılıyor…`});
       const chain=[r.conn];let conn=r.conn;while(conn.jump_session_id){requireValue(chain.length<9,'En fazla 8 atlama sunucusu desteklenir.');conn=this.service.connection(r.token,conn.jump_session_id,true);requireValue(conn.protocol==='ssh'&&!chain.some(c=>c.id===conn.id),'Atlama sunucusu döngüsü geçersiz.');chain.unshift(conn);}
       let client;for(let i=0;i<chain.length;i++){
         const hop=i<chain.length-1?await this.selectProfile(r,chain[i]):chain[i];
@@ -317,6 +325,7 @@ export class TerminalSessions {
   connected(r, info) {
     r.status = 'connected';
     this.event(r, { t: 'connected', tid: r.id, cols: r.cols, rows: r.rows, ...info });
+    if (r.conn.protocol === 'ssh') this.event(r, { t: 'status', msg: 'SSH bağlantısı kuruldu.' });
     const event = r.conn.protocol + '.connected';
     if (!r.conn.id) {
       void this.service.store.audit(event).catch(() => {});

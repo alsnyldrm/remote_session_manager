@@ -116,14 +116,24 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   const bulk = !!bulkIds;
   if (bulk && !bulkIds.length) { toast('Bu klasörde düzenlenecek oturum yok.', 'info'); return; }
   const picked = new Set(bulkIds || []);
-  const pickedSessions = state.tree.sessions.filter((row) => picked.has(row.id));
+  const pickedSessions = (state.tree.sessions || []).filter((row) => picked.has(row.id));
   const common = (value, fallback) => {
-    const first = pickedSessions[0];
-    return first && pickedSessions.every((row) => value(row) === value(first)) ? value(first) : fallback;
+    if (!pickedSessions.length) return fallback;
+    const first = value(pickedSessions[0]);
+    if (first !== null && typeof first === 'object') {
+      const serialized = JSON.stringify(first);
+      return pickedSessions.every((row) => JSON.stringify(value(row)) === serialized) ? first : fallback;
+    }
+    return pickedSessions.every((row) => value(row) === first) ? first : fallback;
   };
   const s = session || { name: preset?.name || '', host: preset?.host || '', port: preset?.port || 22, folder_id: folderId,
     username: preset?.username || '', auth_method: 'password', options: { auth_profile_id: preset?.credential_id || '' }, description: '', login_script: '' };
   const o = { ...config.defaults, ...(!session ? { log_template: state.prefs.log_template, log_directory: state.prefs.log_directory, log_destination: state.prefs.log_destination } : {}), ...s.options };
+  if (bulk) {
+    for (const [key, fallback] of Object.entries(o)) {
+      o[key] = common((row) => row.options?.[key] ?? fallback, fallback);
+    }
+  }
   const f = {};
   const bulkApplied = new Set();
   const pages = {};
@@ -132,7 +142,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   const field = (page, key, label, node, option = false) => {
     f[key] = node; node.id = prefix + key;
     if (node.tagName === 'TEXTAREA') node.value = node.getAttribute('value') || '';
-    if (bulk) node.addEventListener('input', () => { bulkApplied.add(key); syncBulk(); });
+    if (bulk) node.addEventListener(node.tagName === 'SELECT' ? 'change' : 'input', () => { bulkApplied.add(key); syncBulk(); });
     if (option) options[key] = node;
     page.append(el('label', { for: node.id }, label), node); return node;
   };
@@ -150,7 +160,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     field(p, 'name', 'Oturum adı', el('input', { value: s.name }));
     field(p, 'host', 'Ana makine', el('input', { value: s.host, class: 'mono' }));
   } else p.append(hint(`Kapsam: ${folderName || 'Seçili Oturumlar'}. ${bulkIds.length} mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.`));
-  field(p, 'port', 'SSH2 portu', number(s.port, 1, 65535));
+  field(p, 'port', 'SSH2 portu', number(bulk ? common((row) => row.port, 22) : s.port, 1, 65535));
   const folder = bulk ? common((row) => row.folder_id || '', '') : s.folder_id;
   field(p, 'folder_id', bulk ? 'Klasöre taşı' : 'Klasör',
     choose(folderOptions().map(({ value, label }) => [value, label]), folder));
@@ -187,11 +197,11 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   profileRow.append(profileSelect, manageProfiles);
 
   option(ownIdentity, 'ask_auth_profile', 'Başlangıçta profil iste', check(bulk ? common((row) => !!row.options?.ask_auth_profile, false) : o.ask_auth_profile));
-  field(ownIdentity, 'auth_method', 'Yöntem', choose(Object.entries(AUTH), s.auth_method));
-  field(ownIdentity, 'username', 'Kullanıcı adı', el('input', { value: s.username || '', autocomplete: 'off' }));
+  field(ownIdentity, 'auth_method', 'Yöntem', choose(Object.entries(AUTH), bulk ? common((row) => row.auth_method, 'password') : s.auth_method));
+  field(ownIdentity, 'username', 'Kullanıcı adı', el('input', { value: (bulk ? common((row) => row.username, '') : s.username) || '', autocomplete: 'off' }));
   field(ownIdentity, 'password', 'Yeni parola', el('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? 'Boş = kasadaki parolayı koru' : 'İsteğe bağlı' }));
   field(ownIdentity, 'clear_password', 'Kayıtlı parolayı sil', check(false));
-  field(ownIdentity, 'key_id', 'SSH kullanıcı anahtarı', sshKeySelect(app, s.key_id));
+  field(ownIdentity, 'key_id', 'SSH kullanıcı anahtarı', sshKeySelect(app, bulk ? common((row) => row.key_id, null) : s.key_id));
   p.append(ownIdentity);
 
   const syncAuth = () => {
@@ -207,20 +217,28 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   syncAuth();
 
   p = page('login', 'Giriş Komut Dosyası', 'terminal', 'connection');
-  const rulesEnabled = toggleRow(p, 'login_rules_enabled', 'Bekle ve gönder kurallarını çalıştır',
-    bulk ? common((row) => row.options?.login_rules_enabled ?? !!row.login_rules?.length, false)
-      : session && (s.options?.login_rules_enabled ?? !!s.login_rules?.length));
-  const rules = listEditor('Bekle ve gönder', (s.login_rules || []).map((r) => ({ ...r, send: r.hidden && r.has_send ? null : r.send })),
+  const automationToggle = (key, label, active) => {
+    const enabled = (row) => row.options?.[key] ?? active(row);
+    const value = bulk ? common(enabled, null) : session && enabled(s);
+    const input = toggleRow(p, key, label, value);
+    input.indeterminate = bulk && value === null;
+    return input;
+  };
+  const rulesEnabled = automationToggle('login_rules_enabled', 'Bekle ve gönder kurallarını çalıştır', (row) => !!row.login_rules?.length);
+  const savedRules = bulk ? common((row) => row.login_rules || [], null) : s.login_rules;
+  const rules = listEditor('Bekle ve gönder', (savedRules || []).map((r) => ({ ...r, send: r.hidden && r.has_send ? null : r.send })),
     [['Bekle', (r) => r.expect || ''], ['Gönder', (r) => r.hidden && (r.has_send || r.send) ? '••••••' : r.send]],
     editLoginRule, { sideActions: true });
   const ruleFields = el('fieldset', { class: 'full login-script-section', 'aria-label': 'Bekle ve gönder kuralları' }, rules.node);
+  if (bulk && savedRules === null) p.append(hint('Seçili oturumların kural listeleri farklı. Bir liste uygularsanız mevcut listelerin yerini alır.'));
   p.append(ruleFields);
-  const scriptEnabled = toggleRow(p, 'login_script_enabled', 'Oturum başladığında komut dosyasını çalıştır',
-    bulk ? common((row) => row.options?.login_script_enabled ?? !!row.login_script, false)
-      : session && (s.options?.login_script_enabled ?? !!s.login_script));
+  const scriptEnabled = automationToggle('login_script_enabled', 'Oturum başladığında komut dosyasını çalıştır', (row) => !!row.login_script);
+  const savedScript = bulk ? common((row) => row.login_script || '', null) : s.login_script;
+  const savedFilename = bulk ? common((row) => row.login_script_name || '', '') : s.login_script_name;
   const scriptForm = el('div', { class: 'form-grid' });
   const filename = field(scriptForm, 'login_script_name', 'Komut dosyası',
-    el('input', { readonly: true, value: s.login_script_name || '', placeholder: s.login_script ? 'Kayıtlı komut dosyası' : 'Dosya seçilmedi' }));
+    el('input', { readonly: true, value: savedScript ? savedFilename || '' : '',
+      placeholder: savedScript === null ? 'Oturumlara göre farklı' : savedScript ? 'Kayıtlı komut dosyası' : 'Dosya seçilmedi' }));
   let chosenScript;
   const loadFile = button('Dosya seç…', async () => {
     try {
@@ -240,7 +258,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   filename.replaceWith(fileRow);
   fileRow.append(filename, loadFile);
   field(scriptForm, 'login_script_parameters', 'Parametre',
-    el('input', { value: s.login_script_parameters || '', maxlength: 4096,
+    el('input', { value: (bulk ? common((row) => row.login_script_parameters || '', '') : s.login_script_parameters) || '', maxlength: 4096,
       title: 'Bu değer komut dosyasındaki {{parametre}} yer tutucusuna yazılır.' }));
   const scriptFields = el('fieldset', { class: 'full login-script-section', 'aria-label': 'Başlangıç komut dosyası' }, scriptForm);
   p.append(scriptFields);
@@ -275,13 +293,17 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     entry.append(summary, button('Düzenle…', edit)); update(); p.append(el('label', {}, label), entry);
     options[key] = { read: () => [...selected], bulkLabel: label };
   }
-  option(p, 'host_key_policy', 'Bilinmeyen veya değişen SSH sunucu anahtarı',
-    choose(HOST_KEY_POLICIES, bulk ? common((row) => row.options?.host_key_policy || 'ask', 'ask') : o.host_key_policy));
+  const policy = bulk ? common((row) => row.options?.host_key_policy ?? config.defaults.host_key_policy, '') : o.host_key_policy;
+  const policySelect = choose(HOST_KEY_POLICIES, policy);
+  if (!policy) {
+    policySelect.prepend(el('option', { value: '', disabled: true, selected: true }, 'Oturumlara göre farklı'));
+  }
+  option(p, 'host_key_policy', 'Bilinmeyen veya değişen SSH sunucu anahtarı', policySelect);
   p.append(hint('Onaylanmış parmak izleri otomatik kabul edilir. Uyarısız bağlanma seçeneğinde yeni parmak izi kaydedilmez.'));
   option(p, 'compression', 'SSH sıkıştırması', check(o.compression));
 
   p = page('jump', 'Atlama Sunucusu / Proxy', 'link', 'ssh');
-  field(p, 'jump_session_id', 'SSH atlama sunucusu', choose([['', '— Doğrudan bağlan —'], ...state.tree.sessions.filter((x) => x.id !== s.id).map((x) => [x.id, `${x.name} (${x.host})`])], s.jump_session_id || ''));
+  field(p, 'jump_session_id', 'SSH atlama sunucusu', choose([['', '— Doğrudan bağlan —'], ...state.tree.sessions.filter((x) => x.id !== s.id).map((x) => [x.id, `${x.name} (${x.host})`])], (bulk ? common((row) => row.jump_session_id, '') : s.jump_session_id) || ''));
   p.append(hint('SSH üzerinden proxy (ssh -J). Hedef ve atlama sunucusunun host anahtarı ayrı ayrı doğrulanır.'));
   p = page('tunnels', 'TCP/IP Tünelleri', 'link', 'ssh');
   const forwards = listEditor('Port yönlendirmeleri', o.forwards, [['Tür', (r) => r.direction === 'local' ? 'Yerel (konteyner)' : 'Uzak'], ['Dinleme portu', (r) => r.listen_port || 'Otomatik'], ['Hedef', (r) => `${r.host}:${r.port}`]], async (r) => {
@@ -432,6 +454,14 @@ export async function openSessionProperties(app, session, { folderId = null, pre
       show('auth'); profileSelect.focus(); toast('Bir ortak kimlik profili seçin.', 'warn'); return false;
     }
     if (bulk) {
+      if (bulkApplied.has('host_key_policy') && !policySelect.value) {
+        show('ssh'); policySelect.focus(); toast('Bir SSH sunucu anahtarı davranışı seçin.', 'warn'); return false;
+      }
+      for (const input of [rulesEnabled, scriptEnabled]) {
+        if (input.indeterminate && bulkApplied.has(input.id.slice(prefix.length))) {
+          show('login'); input.focus(); toast('Uygulanacak seçeneği açın veya kapatın.', 'warn'); return false;
+        }
+      }
       const patch = { ...(bulkScope || { ids: bulkIds }), action: 'update', options: {} };
       for (const [k,v] of Object.entries(opts)) if (bulkApplied.has(k)) patch.options[k] = v;
       for (const k of ['port','username','auth_method','key_id','jump_session_id','clear_password']) {

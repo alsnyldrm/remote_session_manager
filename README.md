@@ -24,7 +24,7 @@ Profil menüsünden açık veya koyu temaya geçebilirsiniz. **Araçlar → Renk
 
 **SSH özellikleri → Bağlantı → Kimlik Doğrulama** ekranında **Ortak kimlik profili kullan** seçildiğinde oturuma özel kimlik alanları gizlenir. Kutuyu kapattığınızda oturumun kendi alanları görünür. **Başlangıçta profil iste** bağlantı sırasında SSH kimlik profillerini gösterir ve son seçimi saklar. Kayıtlı parola, klavye etkileşimli doğrulamadaki tek ve gizli parola isteminde kullanılabilir. **SSH Güvenliği** bölümünde bilinmeyen veya değişen sunucu anahtarına verilecek tepki seçilir.
 
-Sunucu modern imzalardan hiçbirini sunmuyorsa uygulama o bağlantıda `ssh-rsa` (RSA/SHA-1) imzasını dener. Bu bağlantıda kayıtlı parmak izi veya açık kullanıcı onayı gerekir. Bilinmeyen ve değişen anahtarları reddetme politikası bu bağlantılarda da uygulanır. [OpenSSH eski algoritma uyumluluğu](https://www.openssh.org/legacy.html)
+Sunucu modern imzalardan hiçbirini sunmuyorsa uygulama o bağlantıda `ssh-rsa` (RSA/SHA-1) imzasını dener. Seçilen sunucu anahtarı politikası bu bağlantılarda da geçerlidir. **Anahtar uyarısı verme, bağlan** seçimi parmak izi kaydetmeden bağlantıyı sürdürür. Sunucu kimlik doğrulama sırasında karşılama mesajı gönderirse bu metin kabuk çıktısından önce terminalde görünür. [OpenSSH eski algoritma uyumluluğu](https://www.openssh.org/legacy.html)
 
 **SSH özellikleri → Bağlantı → Giriş Komut Dosyası** ekranında **Bekle** ve **Gönder** sütunlarıyla sıralı kurallar düzenlenir. Başlangıç komutu için UTF-8 dosyası seçilir. Dosyanın içeriği şifreli kasada saklanır ve uzak terminale satır satır gönderilir. İsteğe bağlı parametre komutlardaki `{{parametre}}` alanına yazılır.
 
