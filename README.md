@@ -12,6 +12,16 @@ Uygulama içinden güncellemeyi onayladığınızda kurucu, uygulama kapandıkta
 
 RDP motoru `src/rdp/` altında JavaScript ile yazılmıştır. Her oturum bir Node.js worker içinde doğrudan hedefe bağlanır. Electron sekmesi motorun çözdüğü ekran karelerini canvas üzerinde gösterir ve klavye ile fare girdisini iletir. Windows paketi Electron ve uygulama kodunu içerir. Kurulum dosyası ve uygulama Authenticode imzası taşımaz.
 
+## Ekran görüntüleri
+
+[![Örnek RDP ve SSH bağlantılarının klasörlere ayrıldığı çalışma alanı](docs/screenshots/calisma-alani.png)](docs/screenshots/calisma-alani.png)
+
+| Kasa oluşturma | Terminal renk paletleri |
+| --- | --- |
+| [![İlk açılışta kasa şifresi belirleme](docs/screenshots/kasa.png)](docs/screenshots/kasa.png) | [![Terminal renk paletleri ve renk önizlemeleri](docs/screenshots/renk-paleti.png)](docs/screenshots/renk-paleti.png) |
+| **RDP bağlantısı** | **SSH bağlantısı** |
+| [![Yeni RDP bağlantısında sunucu ve port ayarları](docs/screenshots/rdp.png)](docs/screenshots/rdp.png) | [![Yeni SSH bağlantısında oturum ve yeniden bağlanma ayarları](docs/screenshots/ssh.png)](docs/screenshots/ssh.png) |
+
 ## RDP, SSH ve seri port
 
 **Yeni bağlantı** menüsünden **RDP** veya **SSH** seçin. Yerel COM aygıtı için yeni SSH bağlantısında **Seri port (COM)…** seçeneğini kullanın. Araç çubuğundaki klasör simgesi ve **Ctrl+O** ortak bağlantı yöneticisini açar. Bir klasör RDP ve SSH bağlantılarını birlikte barındırabilir. **Kimlik Bilgisi Yöneticisi** SSH ve RDP kimliklerini gösterir. SSH kimlik doğrulamasında **SSH anahtarı → Yeni anahtar ekle…** yoluyla anahtar oluşturabilir veya içe aktarabilirsiniz. SSH araçları oturum sekmesinin sağ tık menüsündedir. Kasa açılırken ve bağlantılar içe aktarılırken RDP ve SSH adlı klasörler dahil mevcut klasör ağacı korunur. İçe aktarılan bağlantılar dosyadaki klasör yollarıyla seçilen hedefe eklenir.
