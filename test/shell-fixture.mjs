@@ -9,7 +9,7 @@ export function fixtureKey() {
   return parsedPrivate(privateKey.export({ type: 'pkcs8', format: 'pem' }));
 }
 
-export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms,banner,shellReadyDelay=0}={}) {
+export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms,banner,shellReadyDelay=0,shellGreeting="",waitForKey=false}={}) {
   const sockets=new Set(),inputs=[],auth=[],sizes=[],files=new Map([['/note.txt',{data:Buffer.from('\uFEFFbir\r\niki\r\n'),mode:0o100640,uid:1000,gid:1000,mtime:1700000000}]]);
   const attrs=row=>({mode:row.mode,size:row.data?.length||0,uid:row.uid||1000,gid:row.gid||1000,atime:1700000000,mtime:row.mtime||1700000000});
   const server=new ssh2.Server({hostKeys:[{key}],algorithms:{serverHostKey:hostKeyAlgorithms},banner},client=>{
@@ -41,14 +41,21 @@ export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=fal
         const session=accept();session.on('pty',(accept,reject,info)=>{sizes.push([info.cols,info.rows]);accept();});session.on('window-change',(accept,reject,info)=>{sizes.push([info.cols,info.rows]);accept?.();});
         session.on('shell', accept => {
           const stream = accept();
-          let ready = !shellReadyDelay;
+          let ready = !shellReadyDelay && !waitForKey;
+          if (shellGreeting) stream.write(shellGreeting);
+          if (waitForKey) stream.write('\x1b[1mPress any key to continue . . .\x1b[0m');
           if (ready) stream.write('READY>');
-          else {
+          else if (!waitForKey) {
             const timer = setTimeout(() => { ready = true; stream.write('READY>'); }, shellReadyDelay);
             stream.once('close', () => clearTimeout(timer));
           }
           stream.on('data', bytes => {
             const accepted = ready ? bytes : bytes.subarray(1);
+            if (!ready && waitForKey) {
+              ready = true;
+              stream.write('\r\nconsole# ');
+              if (!accepted.length) return;
+            }
             inputs.push(Buffer.from(accepted));
             stream.write(Buffer.concat([Buffer.from('echo:'), accepted]));
           });

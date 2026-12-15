@@ -466,7 +466,7 @@ export class TerminalSessions {
       input.check?.();
     }
   }
-  waitForLoginText(r,input,{expect,timeout},optional=false){
+  waitForLoginText(r,input,{expect,timeout},initial=false){
     const signal=r.controller.signal;
     return new Promise((resolve,reject)=>{
       const cleanup=()=>{
@@ -477,12 +477,28 @@ export class TerminalSessions {
       const abort=()=>{cleanup();reject(new UserError(423,'Giriş komut dosyası durduruldu.'));};
       const timer=setTimeout(()=>{
         cleanup();
-        if(optional)resolve();
+        if(initial)resolve();
         else reject(new UserError(408,'Bekle/Gönder kuralı zaman aşımına uğradı.'));
       },timeout*1000);
       signal.addEventListener('abort',abort,{once:true});
       input.check=()=>{
-        const index=expect ? input.text.indexOf(expect) : input.text.length ? 0 : -1;
+        if(initial){
+          if(r.conn.protocol==='serial'){
+            if(!input.text)return;
+            cleanup();
+            resolve();
+            return;
+          }
+          const screen=input.text.replace(LOG_ESCAPE,'').trimEnd();
+          const line=screen.slice(Math.max(screen.lastIndexOf('\n'),screen.lastIndexOf('\r'))+1);
+          const proceed=/\b(?:press|hit)\s+(?:any key|<?enter>?|<?return>?)\s+(?:to continue|to get started)[.\s:!]*$/i.test(line);
+          const prompt=/[#>$%❯➜]$/.test(line) && !/([#>$%])\1{2,}$/.test(line);
+          if(!proceed && !prompt)return;
+          cleanup();
+          resolve(proceed?'continue':'ready');
+          return;
+        }
+        const index=input.text.indexOf(expect);
         if(index<0)return;
         input.text=input.text.slice(index+expect.length);
         cleanup();
@@ -494,15 +510,23 @@ export class TerminalSessions {
   async automate(r){
     const automation=r.conn.automation||{},options=r.conn.options,signal=r.controller.signal;
     const rules=options.login_rules_enabled===false?[]:automation.login_rules||[];
-    const input=rules.length?{text:'',decoder:iconv.getDecoder(options.encoding),check:null}:null;
+    const script=options.login_script_enabled===false?'':automation.login_script||'';
+    const initial=!rules[0]?.expect && (rules.length || (r.conn.protocol==='ssh' && script));
+    const input=rules.length||initial?{text:'',decoder:iconv.getDecoder(options.encoding),check:null}:null;
     r.automationInput=input;
     try{
-      if(rules.length&&!rules[0].expect){
-        // SSH can open the channel before a network device is ready for its first input.
-        // A silent shell still starts after a bounded wait.
-        await this.waitForLoginText(r,input,{expect:'',timeout:1},true);
-        await pause(options.login_script_delay_ms,signal);
+      if(initial){
+        // A greeting can precede the prompt. Some consoles consume one key before opening the CLI.
+        const state=await this.waitForLoginText(r,input,{timeout:r.conn.protocol==='serial'?1:3},true);
+        if(state==='continue'){
+          this.guard(r);
+          input.text='';
+          r.stream.write(iconv.encode('\r',options.encoding));
+          const next=await this.waitForLoginText(r,input,{timeout:5},true);
+          requireValue(next==='ready','Devam ekranı kapanmadı. Giriş komutu gönderilmedi.');
+        }
       }
+      if(rules.length&&!rules[0].expect)await pause(options.login_script_delay_ms,signal);
       for(const rule of rules){
         this.guard(r);
         if(rule.expect)await this.waitForLoginText(r,input,rule);
@@ -514,7 +538,7 @@ export class TerminalSessions {
       r.automationInput=null;
       if(options.login_script_enabled===false)return;
       const parameters=automation.login_script_parameters||'';
-      for(const line of (automation.login_script||'').split(/\r\n|\n|\r/)){
+      for(const line of script.split(/\r\n|\n|\r/)){
         if(!line||line.startsWith('#!'))continue;
         await pause(options.login_script_delay_ms,signal);
         this.guard(r);

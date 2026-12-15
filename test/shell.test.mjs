@@ -416,6 +416,23 @@ test('Bekle alanı boş giriş kuralı geç açılan kabuğa ilk karakteriyle ve
   assert.equal(Buffer.concat(server.inputs).toString(), 'conf t\r');
 });
 
+for (const [scenario, setup] of [
+  ['devam tuşu bekleyen ekran', { waitForKey: true }],
+  ['erken karşılama ve gecikmiş istem', { shellReadyDelay: 1350 }],
+]) {
+  test('SSH girişinde ilk karakter korunur — ' + scenario, async t => {
+    const server = await sshFixture(t, { shellGreeting: 'Welcome\r\n################\r\n', ...setup });
+    const area = await vault(t);
+    const { runtime } = bridge(t, area);
+    await openShell(area, runtime, server.port, {
+      login_rules: [{ expect: '', send: 'conf t' }],
+      options: { host_key_policy: 'accept', login_script_delay_ms: 50 },
+    });
+    await until(() => runtime.sessions.get('shell-1')?.conn.automation === null && server.inputs.length);
+    assert.equal(Buffer.concat(server.inputs).toString(), 'conf t\r');
+  });
+}
+
 test('SSH jump host ve yerel/uzak TCP tünelleri oturumla birlikte kapanır',async t=>{
  const jump=await sshFixture(t),target=await sshFixture(t),area=await vault(t),{runtime,events}=bridge(t,area);
  const echo=net.createServer(s=>s.pipe(s));echo.listen(0,'127.0.0.1');await once(echo,'listening');t.after(()=>new Promise(resolve=>echo.close(resolve)));
