@@ -1,4 +1,6 @@
 export default {
+  "Kurulu sürüm": "Installed version",
+  "Güncelleme penceresinde kurulu sürümü ve beta katılım seçeneğini göster": "View the installed version and manage beta participation in the Update window.",
   "Beta sürümüne katıl": "Join the beta",
   "Beta güncellemesi": "Beta update",
   "Kararlı ve beta sürümleri denetlenecek.": "You will receive stable and beta updates.",

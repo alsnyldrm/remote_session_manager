@@ -291,6 +291,10 @@ body.fullscreen { --title-height: 0px; }
 .form-grid input:focus, .form-grid select:focus, .form-grid textarea:focus, .field-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .form-grid .inline { display: flex; gap: 8px; align-items: center; }
 .form-grid .hint, .hint { color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.update-panel { display: grid; gap: 12px; }
+.update-version { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.update-panel .hint { min-height: 1.5em; }
+.update-panel input { margin: 0; }
 .check-row { display: flex; align-items: center; gap: 8px; }
 .terminal-palette-editor input[type="color"] { width: 44px; height: 25px; padding: 1px; }
 .terminal-ansi { border: 1px solid var(--border); border-radius: 8px; margin: 0; padding: 8px 12px 12px; }
