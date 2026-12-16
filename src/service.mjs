@@ -535,7 +535,7 @@ export class LocalService {
         const result=await shellData(draft.space,token.key,token.id,method,parts,body);
         this.checkEpoch(token.epoch);await this.save(draft);await this.store.audit('shell.configuration_updated');return result;
       }
-      if (['tree', 'folders', 'connections', 'credentials','sessions'].includes(group)) {
+      if (['tree', 'folders', 'folder-templates', 'connections', 'credentials','sessions'].includes(group)) {
         if (method === 'GET') return workspace(this.doc.space, token.key, token.id, method, parts, body);
         const draft = structuredClone(this.doc);
         const result = workspace(draft.space, token.key, token.id, method, parts, body);

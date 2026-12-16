@@ -1,3 +1,4 @@
+import { folderActions, folderBulk, folderTemplates } from './folder-settings.js';
 import { tx, language } from './language.js';
 import { openTransferManager } from './transfer.js';
 // Kayıtlı oturumları klasör, tablo, simge ve ağaç görünümünde yönetir.
@@ -71,7 +72,7 @@ export function sessionBrowser(app) {
   function updateSelection() {
     content.querySelectorAll('[data-entry]').forEach((node) => { const value = selected.has(node.dataset.entry); node.classList.toggle('selected', value); node.setAttribute('aria-selected', String(value)); });
     toolbar.querySelectorAll('[data-needs]').forEach((btn) => { btn.disabled = !selected.size; });
-    if (dialog) dialog.buttons.Bağlan.disabled = !selectedSessions().length;
+    if (dialog) dialog.buttons.connect.disabled = !selectedSessions().length;
     status.textContent = `${visible.length}${tx(" öğe · ")}${selected.size}${tx(" seçili")}`;
   }
   async function connectSelection() {
@@ -130,8 +131,9 @@ export function sessionBrowser(app) {
       { label: tx('Yeniden adlandır…'), icon: 'edit', disabled: selected.size !== 1, action: rename },
       { label: tx('Sil'), icon: 'trash', danger: true, disabled: !selected.size, action: remove },
       ...(folderRows.length ? [{ label: `${tx("Toplu simge değiştir… (")}${folderRows.length}${tx(" klasör)")}`, icon: 'palette', action: () => folderIconDialog(app, folderRows) }] : []),
+      ...(selected.size === 1 && folderRows.length === 1 ? folderActions(app, folderRows[0]) : []),
       ...(folderRows.length && selectedSessions().length > 1 ? [{ label: tx('Klasör bağlantılarını toplu düzenle…'), icon: 'props',
-        action: () => app.editMany(selectedSessions()) }] : []),
+        action: () => selected.size === 1 ? folderBulk(app, folderRows[0]) : app.editMany(selectedSessions()) }] : []),
       '-', { label: tx('Yeni'), icon: 'plus', submenu: newMenu }, { label: tx('Görünüm'), icon: 'grid', submenu: viewMenu },
       { label: tx('Tümünü genişlet'), disabled: view !== 'tree', action: () => { state.tree.folders.forEach((f) => expanded.add(f.id)); render(); } },
       { label: tx('Tümünü daralt'), disabled: view !== 'tree', action: () => { expanded.clear(); render(); } },
@@ -158,6 +160,10 @@ export function sessionBrowser(app) {
       btn(tx('Kes'), 'edit', () => clipboard('move'), true), btn(tx('Kopyala'), 'copy', () => clipboard('copy'), true),
       el('button', { class: 'btn sm', type: 'button', disabled: !app.treeClipboard, onclick: () => paste().catch((e) => toast(e.message, 'err')) }, icon('paste', 'sm'), tx('Yapıştır')),
       btn(tx('Sil'), 'trash', remove, true), btn(tx('Özellikler'), 'props', properties, true),
+      btn(tx('Klasör Şablonları'), 'layers', () => {
+        const target = chosen();
+        folderTemplates(app, target.length === 1 && target[0].type === 'folder' ? target[0].item : null);
+      }),
       btn(tx('Görünüm'), 'grid', (e) => showDropdown(e.currentTarget, viewMenu())),
       btn(tx('İçe aktar'), 'import', () => openTransferManager(app, { mode: 'import', folderId })),
       btn(tx('Dışa aktar'), 'export', exportSelection), btn(tx('Panelde göster'), 'sidebar', () => {
@@ -212,7 +218,7 @@ export function sessionBrowser(app) {
   dialog = openDialog({ title: tx('Oturumları Aç ve Yönet'), icon: 'server', width: 1160, body,
     footLeft: el('label', { class: 'check-row' }, startup, tx('Başlangıçta bu pencereyi göster')),
     onClose: () => { unsubscribe(); if (app.sessionBrowserWindow === dialog) app.sessionBrowserWindow = null; },
-    buttons: [{ label: tx('Bağlan'), primary: true, onClick: connectSelection }, { label: tx('Kapat') }],
+    buttons: [{ id: 'connect', label: tx('Bağlan'), primary: true, onClick: connectSelection }, { label: tx('Kapat') }],
   });
   app.sessionBrowserWindow = dialog; render(); return dialog;
 }

@@ -1,7 +1,7 @@
 import { tx } from '../renderer/static/js/language.js';
 import { selectShell, rekeyShell, mergeShell } from './shell/transfer.mjs';
 import { requireValue } from './errors.mjs';
-import { emptySpace, rekeyRecord } from './workspace.mjs';
+import { cleanFolderReferences, emptySpace, rekeyRecord } from './workspace.mjs';
 import { readCsv } from './csv.mjs';
 import { decode, sessionEntries } from './shell/imports.mjs';
 import path from 'node:path';
@@ -98,7 +98,7 @@ export function selectWorkspace(source, selection, csv = false) {
     doc: {
       format: 3,
       profile: { id: source.doc.profile.id, prefs, avatar: avatar ? source.doc.profile.avatar : null },
-      space: { ...emptySpace(), folders, credentials, connections: connections.map((row) => ({ ...row,
+      space: { ...emptySpace(), folders: structuredClone(folders), credentials, connections: connections.map((row) => ({ ...row,
         folder_id: folderIds.has(row.folder_id) ? row.folder_id : null,
         credential_id: credentialIds.has(row.credential_id) ? row.credential_id : null,
       })) },
@@ -117,6 +117,8 @@ export function selectWorkspace(source, selection, csv = false) {
     if (settings || ids.size) picked.doc.space.terminal_palettes = structuredClone(settings
       ? space.terminal_palettes : space.terminal_palettes.filter((palette) => ids.has(palette.id)));
   }
+  if (settings && space.folder_templates) picked.doc.space.folder_templates = structuredClone(space.folder_templates);
+  cleanFolderReferences(picked.doc.space);
   selectShell(source,picked,settings,picked.passwords);
   return picked;
 }
@@ -149,6 +151,15 @@ export function mergeWorkspace(target, source, selected) {
       doc.space[name].push(name === 'folders' ? row : rekeyRecord(row, source, { doc, key: target.key }, selected.passwords));
       result[name + '_created']++;
     }
+  }
+  for (const template of selected.doc.space.folder_templates ?? []) {
+    const templates = doc.space.folder_templates ??= [];
+    if (templates.some(t => t.id === template.id || (t.protocol === template.protocol && t.name.toLowerCase() === template.name.toLowerCase()))) {
+      result.duplicates++;
+      continue;
+    }
+    templates.push(structuredClone(template));
+    result.settings = true;
   }
   const nextProfile = selected.doc.profile;
   if (selected.transfer.settings && JSON.stringify(doc.profile.prefs) !== JSON.stringify(nextProfile.prefs)) {

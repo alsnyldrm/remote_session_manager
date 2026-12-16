@@ -152,8 +152,17 @@ export function validateTransferWorkspace({ doc, key }) {
   }
   const folders = new Set(space.folders.map((row) => row.id));
   const credentials = new Set(space.credentials.map((row) => row.id));
+  requireValue(Array.isArray(space.folder_templates ?? []), invalid);
+  for (const template of space.folder_templates ?? []) {
+    requireValue(id(template?.id) && !ids.has(template.id), invalid);
+    ids.add(template.id);
+    str(template.name, 100, invalid, { required: true });
+    template.patch = folderPatch(template.protocol, template.patch);
+  }
   const children = new Map();
   for (const row of space.folders) {
+    requireValue(row.settings === undefined || object(row.settings), invalid);
+    for (const [protocol, patch] of Object.entries(row.settings ?? {})) row.settings[protocol] = folderPatch(protocol, patch);
     str(row.name, 200, invalid, { required: true });
     requireValue(row.parent_id == null || folders.has(row.parent_id), invalid);
     const parent = row.parent_id ?? null;
@@ -262,6 +271,88 @@ function assignParent(space, folder, parentId) {
   return parent;
 }
 
+// Only fields explicitly selected in a protocol editor belong in a reusable patch.
+function folderPatch(protocol, patch) {
+  const invalid = tx('Klasör ayarları geçersiz.');
+  requireValue(['ssh', 'rdp'].includes(protocol) && patch && typeof patch === 'object' && !Array.isArray(patch), invalid);
+  const input = patch.options ?? {};
+  requireValue(typeof input === 'object' && !Array.isArray(input), invalid);
+  const checked = protocol === 'ssh' ? shellOptions(input) : options(input);
+  const result = { options: {} };
+  for (const k of Object.keys(input)) {
+    requireValue(Object.hasOwn(checked, k) && !k.startsWith('login_'), invalid);
+    result.options[k] = checked[k];
+  }
+  const allowed = protocol === 'ssh' ? ['port', 'jump_session_id'] : ['credential_id', 'favorite', 'icon', 'color', 'port'];
+  for (const k of Object.keys(patch)) {
+    if (k === 'options') continue;
+    requireValue(allowed.includes(k), invalid);
+    const value = patch[k];
+    if (k === 'port') requireValue(Number.isInteger(value) && value > 0 && value <= 65535, invalid);
+    if (k === 'favorite') requireValue(typeof value === 'boolean', invalid);
+    if (k === 'icon' || k === 'color') requireValue(style(patch)[k] === value, invalid);
+    if (k.endsWith('_id')) requireValue(value === null || (typeof value === 'string' && ID.test(value)), invalid);
+    result[k] = value;
+  }
+  requireValue(!input.auth_profile_id || ID.test(input.auth_profile_id), invalid);
+  requireValue(Object.keys(result.options).length || Object.keys(result).length > 1, invalid);
+  return result;
+}
+
+export function cleanFolderReferences(space) {
+  const credentials = new Set(space.credentials.map(row => row.id));
+  const sessions = new Set(space.connections.filter(row => row.protocol === 'ssh').map(row => row.id));
+  const patches = [...space.folders.flatMap(row => Object.values(row.settings ?? {})),
+    ...(space.folder_templates ?? []).map(row => row.patch)];
+  for (const patch of patches) {
+    if (patch.credential_id && !credentials.has(patch.credential_id)) patch.credential_id = null;
+    if (patch.options.auth_profile_id && !credentials.has(patch.options.auth_profile_id)) patch.options.auth_profile_id = '';
+    if (patch.jump_session_id && !sessions.has(patch.jump_session_id)) patch.jump_session_id = null;
+  }
+}
+
+function checkedFolderPatch(space, protocol, data) {
+  const patch = folderPatch(protocol, data);
+  const credentialId = patch.credential_id || patch.options.auth_profile_id;
+  if (credentialId) {
+    const credential = find(space.credentials, credentialId, tx('Kimlik bilgisi'));
+    requireValue(!credential.protocol || credential.protocol === protocol, tx('Kimlik bilgisi protokolü geçersiz.'));
+  }
+  if (patch.jump_session_id) requireValue(space.connections.some(c => c.protocol === 'ssh' && c.id === patch.jump_session_id),
+    tx('Atlama sunucusu SSH bağlantısı olmalı.'));
+  return patch;
+}
+
+function saveFolderSettings(space, key, uid, id, body) {
+  const folder = find(space.folders, id, tx('Klasör'));
+  const { protocol } = body;
+  const patch = checkedFolderPatch(space, protocol, body.patch);
+  const scope = nested(space.folders, [id]);
+  const rows = space.connections.filter(row => scope.has(row.folder_id) && (row.protocol ?? 'rdp') === protocol);
+  requireValue(body.count === rows.length, tx('Bağlantı sayısı değişti. Klasörü yeniden açın.'), 409);
+  for (const row of rows) Object.assign(row, connectionData(space, key, uid, row.id, patch, row));
+  folder.settings = { ...folder.settings, [protocol]: patch };
+  return { count: rows.length };
+}
+
+function folderTemplates(space, method, id, body) {
+  const templates = space.folder_templates ??= [];
+  const old = id ? find(templates, id, tx('Klasör şablonu')) : null;
+  if (old && method === 'DELETE') {
+    templates.splice(templates.indexOf(old), 1);
+    return { ok: true };
+  }
+  requireValue(old ? method === 'PUT' && body.protocol === old.protocol : method === 'POST', tx('İşlem geçersiz.'));
+  const name = str(body.name, 100, tx('Şablon adı geçersiz.'), { required: true });
+  const protocol = body.protocol;
+  requireValue(!templates.some(t => t !== old && t.protocol === protocol && t.name.toLowerCase() === name.toLowerCase()),
+    tx('Bu adla bir şablon zaten var.'));
+  const row = { id: id ?? randomUUID(), name, protocol, patch: checkedFolderPatch(space, protocol, body.patch) };
+  if (old) Object.assign(old, row);
+  else templates.push(row);
+  return row;
+}
+
 function folderData(space, id, body, current = {}) {
   return {
     id, name: str(body.name ?? current.name, 200, tx('Klasör adı geçersiz.'), { required: true }),
@@ -304,7 +395,7 @@ function connectionData(space, key, uid, id, body, current = {}) {
   return row;
 }
 
-function unlinkJumps(space){const ids=new Set(space.connections.map(c=>c.id));for(const c of space.connections)if(c.jump_session_id&&!ids.has(c.jump_session_id))c.jump_session_id=null;}
+function unlinkJumps(space){cleanFolderReferences(space);const ids=new Set(space.connections.map(c=>c.id));for(const c of space.connections)if(c.jump_session_id&&!ids.has(c.jump_session_id))c.jump_session_id=null;}
 
 function removeFolders(space, ids) {
   const count = space.connections.length;
@@ -326,6 +417,15 @@ export function workspace(space, key, uid, method, route, body) {
   const connPublic = (row) => publicRecord(key, uid, row, CONN_FIELDS);
   const credPublic = (row) => publicRecord(key, uid, row, FIELDS);
   let [kind, id, command] = route;
+  if (kind === 'folder-templates' && !command && method !== 'GET') return folderTemplates(space, method, id, body);
+  if (kind === 'folders' && command === 'settings') {
+    if (method === 'PUT') return saveFolderSettings(space, key, uid, id, body);
+    if (method === 'DELETE' && ['ssh','rdp'].includes(body.protocol)) {
+      const folder = find(folders, id, tx('Klasör'));
+      delete folder.settings?.[body.protocol];
+      return { ok: true };
+    }
+  }
   if(kind==='sessions') {
     if(method==='POST'&&id==='bulk'){
       const picked=new Set(validList(body.ids,10000));const scope=nested(folders,validList(body.folder_ids,2000));
@@ -338,7 +438,7 @@ export function workspace(space, key, uid, method, route, body) {
     if(id&&id!=='import')requireValue(connections.some(r=>r.id===id&&r.protocol==='ssh'),tx('SSH bağlantısı bulunamadı.'),404);
     body={...body,protocol:'ssh'};kind='connections';
   }
-  if (method === 'GET' && kind === 'tree' && !id) return { folders, connections: connections.map(connPublic), sessions: connections.filter(r=>r.protocol==='ssh').map(connPublic), defaults: OPTIONS };
+  if (method === 'GET' && kind === 'tree' && !id) return { folders, folder_templates: space.folder_templates ?? [], connections: connections.map(connPublic), sessions: connections.filter(r=>r.protocol==='ssh').map(connPublic), defaults: OPTIONS };
   if (method === 'GET' && !id) {
     if (kind === 'credentials') return credentials.map(credPublic).sort(sortByName);
     if (kind === 'connections') return connections.map(connPublic);
@@ -347,6 +447,7 @@ export function workspace(space, key, uid, method, route, body) {
     if (method === 'DELETE') {
       const old = find(credentials, id, tx('Kimlik bilgisi'));
       space.credentials = credentials.filter((row) => row !== old);
+      cleanFolderReferences(space);
       for (const row of connections) if (row.credential_id === id) {row.credential_id = null;if(row.protocol&&row.protocol!=='rdp')row.options.auth_profile_id='';}
       return { ok: true };
     }
@@ -440,6 +541,10 @@ export function workspace(space, key, uid, method, route, body) {
     }
     if (!command && ((method === 'PUT' && id) || (method === 'POST' && !id))) {
       const old = id ? find(connections, id, tx('Bağlantı')) : null;
+      if (!old && body.folder_id) {
+        const defaults = folders.find(f => f.id === body.folder_id)?.settings?.[body.protocol ?? 'rdp'];
+        if (defaults) body = { ...defaults, ...body, options: { ...defaults.options, ...body.options } };
+      }
       const row = connectionData(space, key, uid, id ?? randomUUID(), body, old ?? {});
       if (old) Object.assign(old, row);
       else connections.push(row);

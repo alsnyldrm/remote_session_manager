@@ -173,3 +173,11 @@
 .avatar-preset img { width:100%; height:100%; object-fit:cover; }
 .avatar-preset:focus-visible { outline:2px solid var(--primary); }
 .toolbar.docked { min-width:0; }
+
+.folder-settings { display: grid; min-width: 0; gap: 12px; }
+.folder-setting-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.folder-setting-row > .hint, .template-name { flex: 1; min-width: 0; }
+.template-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.folder-template-list { max-height: 42vh; overflow-y: auto; }
+.folder-template-list .folder-setting-row { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.form-grid > .folder-settings { border-top: 1px solid var(--border); padding-top: 12px; }

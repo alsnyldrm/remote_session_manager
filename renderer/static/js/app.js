@@ -1,3 +1,4 @@
+import { folderActions, folderBulk, folderControls } from './folder-settings.js';
 import { DEFAULT_PALETTES } from './palette-data.js';
 import { tx, language, paletteLabels } from './language.js';
 import { installShell, newConnection as newUnifiedConnection, editConnection as editUnifiedConnection, connectionProtocol, symbols, terminalTab } from './shell-ui.js';
@@ -1063,6 +1064,7 @@ class App {
       { label: tx('Tümünü daralt'), icon: 'chev-r', action: () => this.setBranch(f.id, false) },
       '-',
       { label: multi ? `${tx("Klasör özellikleri (")}${folders.length}${tx(" klasör)…")}` : tx('Klasör özellikleri…'), icon: 'props', action: () => (multi ? this.styleSelected() : this.folderProps(f)) },
+      ...(!multi ? folderActions(this, f) : []),
       ...(inside.length > 1 ? [{ label: `${tx("İçindeki bağlantıları toplu düzenle (")}${inside.length}${tx(", alt klasörler dahil)…")}`,
         icon: 'layers', action: () => this.bulkEdit() }] : []),
       { label: multi ? `${tx("Simge ve renk (")}${folders.length}${tx(" klasör)…")}` : tx('Simge ve renk…'), icon: 'palette', action: () => styleFolders(this, folders.length ? folders : [f]) },
@@ -1145,6 +1147,7 @@ class App {
     if (conns.length < 2) return;
     const folders = this.selectedFolders();
     const label = all ? tx('Tüm Bağlantılar') : folders.length === 1 && this.sel.size === 1 ? folders[0].name : tx('Seçili Bağlantılar');
+    if (!all && folders.length === 1 && this.sel.size === 1) return folderBulk(this, folders[0]);
     return this.editMany(conns,{label});
   }
 
@@ -1287,6 +1290,7 @@ class App {
     });
     const body = el('div', { class: 'form-grid' }, el('label', {}, tx('Ad')), name, el('label', {}, tx('Üst klasör')), parent, el('label', {}, tx('Görünüm')), styleBtn,
       folder ? el('span') : null, folder ? el('div', { class: 'hint' }, `${this.descendants([folder.id]).size - 1}${tx(" alt klasör, ")}${state.tree.connections.filter((c) => this.descendants([folder.id]).has(c.folder_id)).length}${tx(" bağlantı içerir. Alt klasörlere toplu simge/renk için sağ tık → Simge ve renk.")}`) : null);
+    if (folder) body.append(folderControls(this, folder.id));
     return new Promise((resolve) => {
       openDialog({
         title: folder ? `${folder.name}${tx(" — Klasör Özellikleri")}` : tx('Yeni Klasör'), icon: folder ? 'props' : 'folder-plus', width: 520, body,

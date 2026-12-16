@@ -149,6 +149,10 @@ Sudo modu SSH komut çalıştırma izni, Linux/Unix sunucuda harici OpenSSH `sft
 
 ## Çalışma alanı
 
+- **Klasör özellikleri → SSH / RDP** bölümünde işaretlediğiniz alanlar klasörde saklanır. Onay verdiğinizde alt klasörler dahil bu protokoldeki mevcut bağlantılar güncellenir. Doğrudan bu klasörde başlattığınız yeni bağlantı formu kayıtlı değerlerle açılır. **Sıfırla** mevcut bağlantılara dokunmadan klasör varsayılanlarını kaldırır.
+- **Özellikleri yukarıdan al** ile kayıtlı ayarı olan üst klasörler arasından kaynak yolu ve protokolü seçin. Değerleri gözden geçirip kaydedin. Önceki sürümlerde yapılan toplu işlemler klasöre kaydedilmediği için bu listede görünmez.
+- **Oturumları Aç ve Yönet → Klasör Şablonları** ile adlandırılmış SSH ve RDP şablonları oluşturabilirsiniz. Klasörü seçip **Şablon ata** komutunu kullanın. Atama ayarları kopyalar. Sonradan şablonda yapılan değişiklikler klasörlere otomatik yayılmaz. Parolalar ve giriş betikleri kopyalanmaz. Ortak kimlik profili seçilebilir. Şablonlar şifreli aktarımda ayarlarla, klasör özellikleri seçilen klasörlerle taşınır.
+
 - **Profil → Görünüm** tema, palet ve arayüz yazı tipini seçer. **Araçlar → Renk Paleti** paletleri yönetir. RDP ve SSH bağlantı özelliklerindeki **Görünüm** sayfası ortak paletlerden seçim yapar. Bağlantı paleti odaktaki çalışma alanının renklerini ve SSH terminalinin arka planını belirler.
 - **Yönetim → Ayarlar** pencere ve bağlantı paneli ayarlarını içerir.
 

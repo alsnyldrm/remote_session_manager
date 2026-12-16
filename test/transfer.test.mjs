@@ -377,3 +377,51 @@ test('terminal paletleri SSH bağlantısıyla taşınır ve silme profil paletin
   assert.equal(source.profile.prefs.ui_palette, 'gradient-forest');
   await assert.rejects(post(source, 'terminal-palettes', { ...definition, theme: { ...theme, background: 'url(https://example.test)' } }), { status: 400 });
 });
+
+test('klasör ayarları ve şablonlar protokolü, kasa sınırını ve seçili alanları korur', async t => {
+  const area = await testArea(t);
+  const vault = await createVault(area, 'kaynak', sourcePassword);
+  const root = await post(vault, 'folders', { name: 'Merkez' });
+  const child = await post(vault, 'folders', { name: 'Ağ', parent_id: root.id });
+  const save = (id, protocol, patch, count) => vault.request('PUT', '/api/folders/' + id + '/settings', { protocol, patch, count });
+  const tree = () => vault.request('GET', '/api/tree');
+  const credential = await post(vault, 'credentials', { name: 'SSH', protocol: 'ssh' });
+  const patch = { port: 2222, options: { keepalive: 45, auto_reconnect: false, auth_profile_id: credential.id } };
+  const template = await post(vault, 'folder-templates', { name: 'Uzak ağ', protocol: 'ssh', patch });
+  await save(root.id, 'ssh', template.patch, 0);
+  await vault.request('PUT', '/api/folders/' + root.id, { name: 'Yeni merkez' });
+  const session = (protocol, folder_id) => post(vault, 'connections', { name: protocol, host: 'host.example.test', protocol, folder_id });
+  assert.equal((await session('ssh', root.id)).port, 2222);
+  assert.equal((await session('ssh', child.id)).port, 22);
+  assert.equal((await session('rdp', child.id)).port, 3389);
+  const source = (await tree()).folders.find(f => f.id === root.id);
+  await save(child.id, 'ssh', source.settings.ssh, 1);
+  await save(root.id, 'rdp', { options: { wallpaper: true } }, 1);
+  await assert.rejects(save(child.id, 'ssh', { port: 3333 }, 0), { status: 409 });
+  for (const bad of [{ password: 'x' }, { host: 'bad' }, { options: { login_script_enabled: true } }, { options: { keepalive: -10 } }]) {
+    await assert.rejects(save(child.id, 'ssh', bad, 1), { status: 400 });
+  }
+  await vault.request('PUT', '/api/folder-templates/' + template.id, { protocol: 'ssh', name: 'Yeni', patch: { port: 3333 } });
+  vault.lock('manual');
+  await assert.rejects(tree(), { status: 423 });
+  await post(vault, 'vault/unlock', { password: sourcePassword });
+  const saved = await tree();
+  assert.equal(saved.connections.find(c => c.protocol === 'rdp').options.wallpaper, true);
+  assert.ok(saved.sessions.every(c => c.port === 2222 && c.options.keepalive === 45 && c.credential_id === credential.id));
+  assert.deepEqual(saved.folders.find(f => f.id === child.id).settings.ssh, patch);
+  const file = path.join(area.folder, 'ayarlar.rsmcfg');
+  await vault.exportTransfer(vault.acquire(), file, 'rsmcfg', { selection: { ...full, credentials: [] }, password: sourcePassword });
+  const dest = await createVault(area, 'hedef', destinationPassword);
+  const token = dest.acquire();
+  const incoming = dest.selectTransferFile(token, file);
+  await dest.previewTransfer(token, incoming.id, sourcePassword);
+  await dest.applyTransfer(token, incoming.id, full);
+  const imported = await dest.request('GET', '/api/tree');
+  assert.equal(imported.folder_templates[0].patch.port, 3333);
+  assert.equal(imported.folders.find(f => f.id === child.id).settings.ssh.options.auth_profile_id, '');
+  await vault.request('DELETE', '/api/folder-templates/' + template.id);
+  await vault.request('DELETE', '/api/folders/' + root.id + '/settings', { protocol: 'ssh' });
+  assert.equal((await tree()).folder_templates.length, 0);
+  assert.equal((await session('ssh', root.id)).port, 22);
+  assert.equal((await session('ssh', child.id)).port, 2222);
+});

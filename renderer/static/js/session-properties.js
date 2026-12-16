@@ -112,12 +112,13 @@ function editLoginRule(rule) {
   });
 }
 
-export async function openSessionProperties(app, session, { folderId = null, preset = null, bulkIds = null, bulkScope = null, folderName = '', initialPage = 'connection', openSerial } = {}) {
+export async function openSessionProperties(app, session, { folderId = null, preset = null, bulkIds = null, bulkScope = null, folderName = '', initialPage = 'connection', profile = null, openSerial } = {}) {
   const config = await get('/api/session-options');
   const bulk = !!bulkIds;
-  if (bulk && !bulkIds.length) { toast(tx('Bu klasörde düzenlenecek oturum yok.'), 'info'); return; }
+  if (bulk && !profile && !bulkIds.length) { toast(tx('Bu klasörde düzenlenecek oturum yok.'), 'info'); return; }
   const picked = new Set(bulkIds || []);
-  const pickedSessions = (state.tree.sessions || []).filter((row) => picked.has(row.id));
+  const defaults = !session && !bulk && state.tree.folders.find(row => row.id === folderId)?.settings?.ssh;
+  const pickedSessions = profile ? [{ port: 22, ...profile.patch, credential_id: profile.patch.options.auth_profile_id }] : (state.tree.sessions || []).filter((row) => picked.has(row.id));
   const common = (value, fallback) => {
     if (!pickedSessions.length) return fallback;
     const first = value(pickedSessions[0]);
@@ -129,6 +130,11 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   };
   const s = session || { name: preset?.name || '', host: preset?.host || '', port: preset?.port || 22, folder_id: folderId,
     username: preset?.username || '', auth_method: 'password', options: { auth_profile_id: preset?.credential_id || '' }, description: '', login_script: '' };
+  if (defaults) {
+    s.port = preset?.port ?? defaults.port ?? s.port;
+    s.jump_session_id = defaults.jump_session_id;
+    s.options = { ...defaults.options, auth_profile_id: preset?.credential_id ?? defaults.options.auth_profile_id ?? '' };
+  }
   const o = { ...config.defaults, ...(!session ? { log_template: state.prefs.log_template, log_directory: state.prefs.log_directory, log_destination: state.prefs.log_destination } : {}), ...s.options };
   if (bulk) {
     for (const [key, fallback] of Object.entries(o)) {
@@ -136,7 +142,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     }
   }
   const f = {};
-  const bulkApplied = new Set();
+  const bulkApplied = new Set([...Object.keys(profile?.patch ?? {}), ...Object.keys(profile?.patch.options ?? {})]);
   const pages = {};
   const options = {};
   const prefix = `session-props-${++seq}-`;
@@ -160,10 +166,11 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   if (!bulk) {
     field(p, 'name', tx('Oturum adı'), el('input', { value: s.name }));
     field(p, 'host', tx('Ana makine'), el('input', { value: s.host, class: 'mono' }));
-  } else p.append(hint(`${tx("Kapsam: ")}${folderName || tx('Seçili Oturumlar')}. ${bulkIds.length}${tx(" mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.")}`));
+  } else if (profile) p.append(hint(tx('Yalnızca işaretlediğiniz alanlar kaydedilir.')));
+  else p.append(hint(`${tx("Kapsam: ")}${folderName || tx('Seçili Oturumlar')}. ${bulkIds.length}${tx(" mevcut oturum; en alt seviyeye kadar tüm alt klasörler dahildir. Yalnız değiştirdiğiniz alanlar uygulanır. Alanı değiştirmek veya yanındaki uygulama kutusunu işaretlemek o alanı toplu güncellemeye dahil eder. Ana makine ve oturum adları korunur.")}`));
   field(p, 'port', tx('SSH2 portu'), number(bulk ? common((row) => row.port, 22) : s.port, 1, 65535));
   const folder = bulk ? common((row) => row.folder_id || '', '') : s.folder_id;
-  field(p, 'folder_id', bulk ? tx('Klasöre taşı') : tx('Klasör'),
+  if (!profile) field(p, 'folder_id', bulk ? tx('Klasöre taşı') : tx('Klasör'),
     choose(folderOptions().map(({ value, label }) => [value, label]), folder));
   if (!bulk) {
     field(p, 'description', tx('Açıklama'), el('textarea', { rows: 3, value: s.description || '' }));
@@ -198,23 +205,27 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   profileRow.append(profileSelect, manageProfiles);
 
   option(ownIdentity, 'ask_auth_profile', tx('Başlangıçta profil iste'), check(bulk ? common((row) => !!row.options?.ask_auth_profile, false) : o.ask_auth_profile));
-  field(ownIdentity, 'auth_method', tx('Yöntem'), choose(Object.entries(AUTH), bulk ? common((row) => row.auth_method, 'password') : s.auth_method));
-  field(ownIdentity, 'username', tx('Kullanıcı adı'), el('input', { value: (bulk ? common((row) => row.username, '') : s.username) || '', autocomplete: 'off' }));
-  field(ownIdentity, 'password', tx('Yeni parola'), el('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? tx('Boş = kasadaki parolayı koru') : tx('İsteğe bağlı') }));
-  field(ownIdentity, 'clear_password', tx('Kayıtlı parolayı sil'), check(false));
-  field(ownIdentity, 'key_id', tx('SSH kullanıcı anahtarı'), sshKeySelect(app, bulk ? common((row) => row.key_id, null) : s.key_id));
+  if (!profile) {
+    field(ownIdentity, 'auth_method', tx('Yöntem'), choose(Object.entries(AUTH), bulk ? common((row) => row.auth_method, 'password') : s.auth_method));
+    field(ownIdentity, 'username', tx('Kullanıcı adı'), el('input', { value: (bulk ? common((row) => row.username, '') : s.username) || '', autocomplete: 'off' }));
+    field(ownIdentity, 'password', tx('Yeni parola'), el('input', { type: 'password', autocomplete: 'new-password', placeholder: s.has_password ? tx('Boş = kasadaki parolayı koru') : tx('İsteğe bağlı') }));
+    field(ownIdentity, 'clear_password', tx('Kayıtlı parolayı sil'), check(false));
+    field(ownIdentity, 'key_id', tx('SSH kullanıcı anahtarı'), sshKeySelect(app, bulk ? common((row) => row.key_id, null) : s.key_id));
+  } else {
+    p.append(hint(tx('Kimlik bilgileri için ortak profil seçin. Parolalar şablona kopyalanmaz.')));
+  }
   p.append(ownIdentity);
 
   const syncAuth = () => {
     ownIdentity.hidden = ownIdentity.disabled = useProfile.checked;
     profileSelect.disabled = manageProfiles.disabled = !useProfile.checked;
-    f.key_id.disabled = f.auth_method.value !== 'publickey';
+    if (!profile) f.key_id.disabled = f.auth_method.value !== 'publickey';
   };
   useProfile.addEventListener('change', () => {
     syncAuth();
     if (bulk) { bulkApplied.add('auth_profile_id'); syncBulk(); }
   });
-  f.auth_method.addEventListener('change', syncAuth);
+  f.auth_method?.addEventListener('change', syncAuth);
   syncAuth();
 
   p = page('login', tx('Giriş Komut Dosyası'), 'terminal', 'connection');
@@ -272,6 +283,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   syncLogin();
   rules.node.addEventListener('change', (e) => { if (bulk && e.target === rules.node) { bulkApplied.add('login_rules'); syncBulk(); } });
 
+  if (profile) delete pages.login;
   p = page('ssh', tx('SSH Güvenliği'), 'shield');
   for (const [key, label] of [['encryption_algs',tx('Şifreleme')], ['mac_algs','MAC'], ['kex_algs',tx('Anahtar değişimi')]]) {
     const entry = el('div', { class: 'algorithm-entry' });
@@ -390,7 +402,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   p = page('logging', tx('Oturum Günlüğü'), 'record', 'advanced');
   option(p, 'log_enabled', tx('Bağlantıda günlüğü başlat'), check(o.log_enabled));
   const encryptedLog = (row) => row.options?.log_encrypted ?? (row.options?.log_enabled === true);
-  option(p, 'log_encrypted', tx('Şifreli kaydet'), check(bulk ? common(encryptedLog, false) : session ? encryptedLog(s) : false));
+  option(p, 'log_encrypted', tx('Şifreli kaydet'), check(bulk ? common(encryptedLog, false) : encryptedLog(s)));
   option(p, 'log_destination', tx('Kayıt yeri'), choose([['logs',tx('Belgeler / Logs')], ['directory',tx('Yerel kayıt hedefi')]], o.log_destination === 'directory' ? 'directory' : 'logs'));
   p.append(el('label', {}, tx('Yerel klasör')), button(tx('Klasör seç…'), async () => {
     try {
@@ -429,6 +441,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
       owner.prepend(el('label', { class: 'check-row full' }, box, `${node.bulkLabel}${tx(" ayarını uygula")}`));
     }
   }
+  syncBulk();
   const nav = el('nav', { class: 'props-nav', 'aria-label': tx('Oturum ayarları') });
   const panel = el('div', { class: 'props-panel' });
   const groups = new Map();
@@ -472,7 +485,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
           show('login'); input.focus(); toast(tx('Uygulanacak seçeneği açın veya kapatın.'), 'warn'); return false;
         }
       }
-      const patch = { ...(bulkScope || { ids: bulkIds }), action: 'update', options: {} };
+      const patch = profile ? { options: {} } : { ...(bulkScope || { ids: bulkIds }), action: 'update', options: {} };
       for (const [k,v] of Object.entries(opts)) if (bulkApplied.has(k)) patch.options[k] = v;
       for (const k of ['port','username','auth_method','key_id','jump_session_id','clear_password']) {
         if (bulkApplied.has(k) && !f[k].matches(':disabled')) patch[k] = read(f[k]);
@@ -481,8 +494,12 @@ export async function openSessionProperties(app, session, { folderId = null, pre
       if (chosenScript && bulkApplied.has('login_script_name')) Object.assign(patch, chosenScript);
       if (bulkApplied.has('login_script_parameters')) patch.login_script_parameters = f.login_script_parameters.value;
       if (bulkApplied.has('login_rules')) patch.login_rules = rules.value();
-      if (f.password.value && !f.password.matches(':disabled')) patch.password = f.password.value;
+      if (f.password?.value && !f.password.matches(':disabled')) patch.password = f.password.value;
       if (!Object.keys(patch.options).length && Object.keys(patch).every((k) => ['ids','folder_ids','all_sessions','action','options'].includes(k))) { toast(tx('Henüz bir alan değiştirilmedi.'), 'info'); return false; }
+      if (profile) {
+        if (patch.jump_session_id === '') patch.jump_session_id = null;
+        return profile.save(patch);
+      }
       const count = bulkIds.length;
       if (!(await confirmDialog(`${count}${tx(" oturuma yalnız değiştirdiğiniz ayarlar uygulansın mı?")}`, { okLabel: tx('Uygula') }))) return false;
       const r = await post('/api/sessions/bulk', patch); toast(`${r.count}${tx(" oturum güncellendi.")}`, 'ok');
@@ -506,14 +523,14 @@ export async function openSessionProperties(app, session, { folderId = null, pre
     app.syncSessionTextStyles(bulk ? bulkIds : session ? [s.id] : []);
     return true;
   }
-  const dialog = openDialog({ title: bulk ? `${folderName || tx('Seçili Oturumlar')}${tx(" — Özellikler (")}${bulkIds.length})` : session ? `${s.name}${tx(" — Özellikler")}` : tx('Yeni SSH Bağlantısı'),
+  const dialog = openDialog({ title: profile ? profile.title : bulk ? `${folderName || tx('Seçili Oturumlar')}${tx(" — Özellikler (")}${bulkIds.length})` : session ? `${s.name}${tx(" — Özellikler")}` : tx('Yeni SSH Bağlantısı'),
     icon: 'props', width: 1000, body: el('div', { class: 'props session-properties' }, nav, panel),
     footLeft: session ? el('span', {}, `${tx("Son bağlantı: ")}${fmtDate(s.last_connected_at)}`) : !bulk && openSerial
       ? el('button', { class: 'btn', type: 'button', onclick: async () => {
         await dialog.close();
         await openSerial();
       } }, icon('link'), tx('Seri port (COM)…')) : null,
-    buttons: [...(!session && !bulk ? [{ label: tx('Bağlan'), icon: 'connect', onClick: () => save(true) }] : []), { label: tx('İptal') }, { label: bulk ? tx('Uygula') : tx('Tamam'), primary: true, onClick: () => save() }],
+    buttons: [...(!session && !bulk ? [{ label: tx('Bağlan'), icon: 'connect', onClick: () => save(true) }] : []), { label: tx('İptal') }, { label: profile ? tx('Kaydet') : bulk ? tx('Uygula') : tx('Tamam'), primary: true, onClick: () => save() }],
   });
   dialog.body.style.padding = '0';
 }

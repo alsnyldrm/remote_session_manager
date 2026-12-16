@@ -35,11 +35,14 @@ const input = (value = '', attrs = {}) => { const i = el('input', { type: 'text'
 const check = (value, disabled = false) => el('input', { type: 'checkbox', checked: !!value, disabled });
 
 export function connectionDialog(app, conn = null, { folderId = null, preset = null, bulk = null } = {}) {
-  const c = conn ? structuredClone(conn) : { port: 3389, options: {}, folder_id: folderId, ...(preset || {}) };
+  const profile = bulk?.profile;
+  const defaults = !conn && !bulk && state.tree.folders.find(row => row.id === folderId)?.settings?.rdp;
+  const c = conn ? structuredClone(conn) : { port: 3389, options: {}, folder_id: folderId, ...defaults, ...profile?.patch, ...(preset || {}) };
   const o = { ...(state.tree.defaults || {}), ...(c.options || {}) };
   const isBulk = !!bulk;
   const f = {};
-  const applied = new Set();
+  const applied = new Set([...Object.keys(profile?.patch ?? {}), ...Object.keys(profile?.patch.options ?? {})]);
+  if (applied.has('color') || applied.has('icon')) applied.add('style');
   const pages = {};
   let styleIcon = c.icon || '';
   let styleColor = c.color || '';
@@ -51,7 +54,7 @@ export function connectionDialog(app, conn = null, { folderId = null, preset = n
     f[key] = node;
     const lab = el('label', { for: id }, label);
     if (isBulk && key !== '_none') {
-      const box = check(false);
+      const box = check(applied.has(key));
       box.title = tx('Bu alanı uygula');
       box.addEventListener('change', () => (box.checked ? applied.add(key) : applied.delete(key)));
       node.addEventListener('input', () => { box.checked = true; applied.add(key); });
@@ -85,10 +88,13 @@ export function connectionDialog(app, conn = null, { folderId = null, preset = n
     general.append(el('label', {}, tx('Görünüm')), stylePreview);
     row(general, 'favorite', tx('Sık kullanılanlarda göster'), check(c.favorite));
   } else {
-    general.append(el('div', { class: 'full hint' }, `${bulk.ids.length}${tx(" bağlantı düzenleniyor. Yalnız işaretlediğiniz alanlar uygulanır; diğer ayarlar değişmez.")}`));
-    row(general, 'folder_id', tx('Klasöre taşı'), select(folderOptions().map((x) => [x.value, x.label]), ''));
-    row(general, 'description', tx('Açıklama'), input('', { maxlength: 500 }));
-    row(general, 'favorite', tx('Sık kullanılanlarda göster'), check(false));
+    if (profile) {
+      general.append(el('div', { class: 'full hint' }, tx('Yalnızca işaretlediğiniz alanlar kaydedilir.')));
+      row(general, 'port', 'Port', input(c.port, { type: 'number', min: 1, max: 65535 }));
+    } else general.append(el('div', { class: 'full hint' }, `${bulk.ids.length}${tx(" bağlantı düzenleniyor. Yalnız işaretlediğiniz alanlar uygulanır; diğer ayarlar değişmez.")}`));
+    if (!profile) row(general, 'folder_id', tx('Klasöre taşı'), select(folderOptions().map((x) => [x.value, x.label]), ''));
+    row(general, 'description', tx('Açıklama'), input(c.options?.description, { maxlength: 500 }));
+    row(general, 'favorite', tx('Sık kullanılanlarda göster'), check(c.favorite));
     const styleBtn = el('button', { type: 'button', class: 'btn style-btn' });
     const paintBulk = () => {
       const ic = icon(styleIcon || 'monitor');
@@ -217,15 +223,17 @@ export function connectionDialog(app, conn = null, { folderId = null, preset = n
       && !await confirmDialog(tx('Bu bağlantı odaktayken uzak uygulama yerel mikrofondan ses alabilecek. Mikrofon açılsın mı?'),
         { title: tx('Mikrofon yönlendirme'), okLabel: tx('Etkinleştir') })) return false;
     if (isBulk) {
-      const patch = { ...bulk.scope, action: 'update', options: {} };
+      const patch = profile ? { options: {} } : { ...bulk.scope, action: 'update', options: {} };
       for (const k of OPTION_KEYS) if (applied.has(k)) patch.options[k] = options[k];
-      if (applied.has('credential_id')) { patch.set_credential = true; patch.credential_id = f.credential_id.value || null; }
+      if (applied.has('credential_id')) { if (!profile) patch.set_credential = true; patch.credential_id = f.credential_id.value || null; }
       if (applied.has('favorite')) patch.favorite = f.favorite.checked;
       if (applied.has('style')) { patch.icon = styleIcon; patch.color = styleColor; }
       if (applied.has('folder_id')) patch.folder_id = f.folder_id.value || null;
-      const changes = Object.keys(patch.options).length || patch.set_credential || patch.favorite !== undefined
+      if (profile && applied.has('port')) patch.port = read(f.port);
+      const changes = applied.has('port') || Object.keys(patch.options).length || applied.has('credential_id') || patch.favorite !== undefined
         || applied.has('style') || applied.has('folder_id');
       if (!changes) { toast(tx('Henüz uygulanacak alan işaretlenmedi.'), 'info'); return false; }
+      if (profile) return profile.save(patch);
       if (!(await confirmDialog(`${bulk.ids.length}${tx(" bağlantıya yalnız işaretlediğiniz ayarlar uygulansın mı?")}`, { okLabel: tx('Uygula') }))) return false;
       const { count } = await post('/api/connections/bulk', patch);
       toast(`${count}${tx(" bağlantı güncellendi.")}`, 'ok');
@@ -248,14 +256,14 @@ export function connectionDialog(app, conn = null, { folderId = null, preset = n
     return true;
   }
 
-  const title = isBulk ? `${bulk.label}${tx(" — Toplu Özellikler (")}${bulk.ids.length})` : c.id ? `${c.name}${tx(" — Özellikler")}` : tx('Yeni RDP Bağlantısı');
+  const title = profile ? profile.title : isBulk ? `${bulk.label}${tx(" — Toplu Özellikler (")}${bulk.ids.length})` : c.id ? `${c.name}${tx(" — Özellikler")}` : tx('Yeni RDP Bağlantısı');
   const dlg = openDialog({
     title, icon: isBulk ? 'layers' : 'remote', width: 960, body: el('div', { class: 'props session-properties' }, nav, panel),
     footLeft: c.last_connected_at ? el('span', { class: 'hint' }, `${tx("Son bağlantı: ")}${fmtDate(c.last_connected_at)}`) : null,
     buttons: [
       ...(!isBulk ? [{ label: tx('Kaydet ve bağlan'), icon: 'connect', onClick: () => save(true) }] : []),
       { label: tx('İptal') },
-      { label: isBulk ? tx('Uygula') : tx('Tamam'), primary: true, onClick: () => save() },
+      { label: profile ? tx('Kaydet') : isBulk ? tx('Uygula') : tx('Tamam'), primary: true, onClick: () => save() },
     ],
   });
   dlg.body.style.padding = '0';
