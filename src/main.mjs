@@ -424,10 +424,6 @@ async function openWindow() {
     },
     openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:tx('SFTP ile yüklenecek dosyaları seç'),properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
     save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:tx('Dosyayı kaydet'),defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:tx('Şifreli terminal kaydı'),extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
-    confirmRemoval: async (message, detail) => (await dialog.showMessageBox(mainWindow, {
-      type: 'warning', title: tx('SFTP ile kalıcı silme'), message, detail,
-      buttons: [tx('İptal'), tx('Kalıcı olarak sil')], defaultId: 0, cancelId: 0, noLink: true,
-    })).response === 1,
     confirm:async(message)=>(await dialog.showMessageBox(mainWindow,{type:'question',message,buttons:[tx('İptal'),tx('Üzerine yaz')],defaultId:0,cancelId:0,noLink:true})).response===1,
   }});
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

@@ -46,7 +46,7 @@ export async function removeSelection({ directory, items, call, confirm, elevate
     ? tx('Seçilen öğeler, tüm alt klasörler ve gizli dosyalar kalıcı olarak silinecek. Bu işlem geri alınamaz.')
     : tx('Seçilen öğeler kalıcı olarak silinecek. Bu işlem geri alınamaz.');
   const detail = paths.slice(0, 10).map(display).join('\n') + (paths.length > 10 ? '\n…' : '');
-  if (!await confirm?.(`${elevated ? '[sudo · root] ' : ''}${warning}\n${tx('Seçilen öğe sayısı')} · ${paths.length}`, detail)) return { cancelled: true };
+  if (!await confirm?.(`${elevated ? '[sudo · root] ' : ''}${warning}`, detail, paths.length)) return { cancelled: true };
   guard();
   const removed = await walkSelection({
     paths, items, call, progress, operation: 'remove', scope: 'all',

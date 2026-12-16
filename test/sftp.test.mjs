@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import os from 'node:os';
 import path from 'node:path';
 import ssh2 from 'ssh2';
-import { sshFixture } from './shell-fixture.mjs';
+import { sshFixture, until } from './shell-fixture.mjs';
 import { TerminalSessions } from '../src/shell/sessions.mjs';
 import { removeSelection, sftpError } from '../src/shell/sftp-files.mjs';
 
@@ -58,6 +58,27 @@ test('SFTP silme onayı, ad denetimi, bağlantı değişimi ve kısmi hata', asy
     error.status === 403 && error.message.includes('/tmp/dir/b') && error.message.includes('· 1') && !error.message.includes('private'));
   assert.deepEqual(operations, [['unlink', '/tmp/dir/a']]);
   for (const code of [2, 3, 4, 7, 8, 11, 12, 14, 18]) assert.ok(!sftpError({ code, message: 'private' }).message.includes('private'));
+});
+
+test('SFTP silme yalnız doğru oturumdaki tek kullanımlık açık onayla başlar', async t => {
+  const { runtime, files, events } = await setup(t);
+  const remove = () => runtime.command('sftp', { ...target, operation: 'remove', path: '/',
+    promptId: 'dialog', items: [{ name: 'note.txt', dir: false }] });
+  for (const confirmed of [false, true]) {
+    events.length = 0;
+    const pending = remove();
+    const prompt = await until(() => events.find(e => e.t === 'sftp-confirm-removal'));
+    assert.equal(prompt.count, 1);
+    assert.equal(prompt.paths, '"/note.txt"');
+    assert.equal(prompt.promptId, 'dialog');
+    const reply = { ...target, request_id: prompt.request_id, confirmed };
+    await assert.rejects(runtime.command('reply', { ...reply, generation: 2 }), { status: 404 });
+    assert.ok(files.has('/note.txt'));
+    await runtime.command('reply', reply);
+    assert.deepEqual(await pending, confirmed ? { removed: 1 } : { cancelled: true });
+    await assert.rejects(runtime.command('reply', reply), { status: 409 });
+    assert.equal(files.has('/note.txt'), !confirmed);
+  }
 });
 
 test('Normal SFTP kanalında çoklu silme durdurulabilir ve onay sırasında kasa kilidi silmeyi engeller', async t => {

@@ -218,7 +218,12 @@ export class TerminalSessions {
   }
   request(r,message) {
     this.guard(r);const request_id=randomUUID();return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{r.requests.delete(request_id);reject(new UserError(408,tx('Kimlik doğrulama onayı zaman aşımına uğradı.')));},120000);timer.unref?.();
+      const timer = setTimeout(() => {
+        r.requests.delete(request_id);
+        if (message.t === 'sftp-confirm-removal') resolve({ confirmed: false });
+        else reject(new UserError(408, tx('Kimlik doğrulama onayı zaman aşımına uğradı.')));
+      }, 120000);
+      timer.unref?.();
       r.requests.set(request_id,{resolve,reject,timer});this.event(r,{...message,request_id});
     });
   }
@@ -671,7 +676,13 @@ export class TerminalSessions {
         }
         const result = await removeSelection({
           ...options, directory: body.path, items: body.items, elevated: !!body.sudoId,
-          guard: check, confirm: this.dialogs.confirmRemoval,
+          guard: check,
+          confirm: this.dialogs.confirmRemoval ?? (async (warning, paths, count) => {
+            const reply = await this.request(r, {
+              t: 'sftp-confirm-removal', promptId: body.promptId, warning, paths, count,
+            });
+            return reply.confirmed === true;
+          }),
         });
         if (result.removed) void this.service.store.audit('sftp.removed').catch(() => {});
         return result;

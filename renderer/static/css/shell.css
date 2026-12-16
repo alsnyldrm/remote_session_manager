@@ -181,3 +181,15 @@
 .folder-template-list { max-height: 42vh; overflow-y: auto; }
 .folder-template-list .folder-setting-row { padding: 9px 0; border-bottom: 1px solid var(--border); }
 .form-grid > .folder-settings { border-top: 1px solid var(--border); padding-top: 12px; }
+
+.sftp-removal-dialog .dlg-title { height: 32px; font-size: 12px; }
+.sftp-removal-dialog .dlg-body { padding: 11px 13px; }
+.sftp-removal-body { font-size: 12.5px; line-height: 1.45; }
+.sftp-removal-body pre {
+  margin: 8px 0 0; padding: 6px 8px; max-height: min(88px, 25vh); overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.45 var(--mono);
+  color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+}
+.sftp-removal-dialog .dlg-foot { gap: 6px; padding: 7px 12px; flex-wrap: wrap; }
+.sftp-removal-dialog .dlg-foot .left { font-size: 11.5px; }
+.sftp-removal-dialog .btn { height: 26px; padding: 0 9px; font-size: 12px; }

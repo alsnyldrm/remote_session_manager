@@ -28,8 +28,32 @@ export function sftpWindow(tab) {
     try { await terminal('cancel-transfer', { ...detail(), transfer_id: stopBatch.dataset.id }); }
     catch (error) { if (busy) toast(error.message, 'err'); }
   });
+  let removalPrompt = null;
   const stopProgress=window.desktop.onTerminal(event=>{
     if (event.id !== tid || event.generation !== generation) return;
+    if (event.t === 'sftp-confirm-removal' && removalPrompt && event.promptId === removalPrompt.id) {
+      const prompt = removalPrompt;
+      let confirmed = false;
+      const body = el('div', { class: 'sftp-removal-body' },
+        el('div', {}, event.warning),
+        el('pre', { dir: 'ltr', tabindex: 0 }, event.paths));
+      prompt.dialog = openDialog({
+        title: tx('SFTP ile kalıcı silme'), icon: 'trash', width: 360, body,
+        footLeft: el('span', {}, tx('Seçilen öğe sayısı') + ' · ' + event.count),
+        buttons: [
+          { label: tx('İptal') },
+          { label: tx('Kalıcı olarak sil'), danger: true, onClick: () => { confirmed = true; } },
+        ],
+        onClose: () => {
+          if (removalPrompt !== prompt) return;
+          void terminal('reply', { id: tid, generation, request_id: event.request_id, confirmed })
+            .catch(error => { if (!disposed && busy) toast(error.message, 'err'); });
+        },
+      });
+      prompt.dialog.el.classList.add('sftp-removal-dialog');
+      prompt.dialog.el.setAttribute('aria-label', tx('SFTP ile kalıcı silme'));
+      return;
+    }
     if (event.t === 'sftp-sudo-closed' && sudoId && event.sudoId === sudoId) {
       setMode(undefined);
       toast(tx('Sudo oturumu kapalı.'), 'warn');
@@ -271,7 +295,14 @@ export function sftpWindow(tab) {
       const items = sel().map(({ name, dir }) => ({ name, dir }));
       if (!items.length) return toast(tx('Silinecek öğe seçin.'), 'warn');
       await runBatch(tx('Siliniyor…'), async () => {
-        const result = await request('remove', { path: cwd, items });
+        const prompt = removalPrompt = { id: crypto.randomUUID() };
+        let result;
+        try {
+          result = await request('remove', { path: cwd, items, promptId: prompt.id });
+        } finally {
+          removalPrompt = null;
+          await prompt.dialog?.close(true);
+        }
         if (!result.cancelled) {
           selected.clear();
           toast(`${tx('Silinen öğe sayısı')} · ${result.removed}`, 'ok');
