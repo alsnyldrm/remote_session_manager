@@ -95,7 +95,7 @@ Sudo modu SSH komut çalıştırma izni, Linux/Unix sunucuda harici OpenSSH `sft
 
 ## Güncelleme
 
-**Yardım → Güncelleme** herkese açık GitHub sürümlerini denetler. GitHub hesabı veya erişim anahtarı gerekmez. Aynı denetim açılışta ve saatte bir çalışır. Yeni sürümün imzalı değişiklikleri gösterilir. Onaydan sonra kurucu indirilir, bütünlüğü doğrulanır ve uygulama kapandıktan sonra Windows kurulumu başlar.
+**Yardım → Güncelleme** herkese açık GitHub sürümlerini denetler. GitHub hesabı veya erişim anahtarı gerekmez. Aynı denetim açılışta ve saatte bir çalışır. Kasa açıldığında yeni sürümün imzalı değişiklikleri seçili temayla gösterilir. **İndir ve kur** düğmesiyle onay verdiğinizde aynı pencerede indirme yüzdesi, alınan veri miktarı ve toplam boyut görünür. Kurucu doğrulanır ve uygulama kapandıktan sonra Windows kurulumu başlar.
 
 [Windows x64 kurucusunu indir](https://alsnyldrm.github.io/remote_session_manager/) · [Otomatik GitHub yayını](docs/github-updates.md)
 

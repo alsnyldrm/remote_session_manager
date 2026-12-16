@@ -305,7 +305,7 @@ export class Updates {
       const offer = this.offer;
       requireValue(offer && offer.id === id && this.launch, tx('Güncelleme onayı geçersiz veya süresi doldu.'), 409);
       this.offer = null;
-      progress({ phase: 'download', percent: 0 });
+      progress({ phase: 'download', percent: 0, received: 0, total: offer.release.size });
       await this.install(offer.release, {
         guard: check, progress, vaultKey,
         signal: AbortSignal.any([active, AbortSignal.timeout(15 * 60 * 1000)]),
@@ -346,11 +346,12 @@ export class Updates {
             requireValue(received <= release.size, tx('Kurucu imzalı boyut sınırını aşıyor.'));
             hash.update(chunk);
             const percent = Math.floor(received * 100 / release.size);
-            if (percent !== lastPercent) { lastPercent = percent; progress({ phase: 'download', percent }); }
+            if (percent !== lastPercent) { lastPercent = percent; progress({ phase: 'download', percent, received, total: release.size }); }
             callback(null, chunk);
           } catch (error) { callback(error); }
         } });
         await pipeline(response, verifyBytes, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal });
+        progress({ phase: 'verify' });
         requireValue(received === release.size && hash.digest('hex') === release.sha256, tx('Kurulum dosyasının bütünlüğü doğrulanamadı.'));
       } finally { response.destroy(); }
       await validateInstaller(target, release.version);

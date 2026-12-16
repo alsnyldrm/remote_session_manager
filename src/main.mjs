@@ -50,7 +50,8 @@ let lastUpdateCheck = 0;
 const betaFile = path.join(app.getPath('userData'), 'beta-updates.txt');
 let betaUpdates = false;
 let savingBeta = false;
-let updateDecisionPending = false;
+let pendingUpdate = null;
+let installingUpdate = false;
 let updateNeedsUnlock = false;
 let photoDialog = false;
 let transferBusy = false;
@@ -152,7 +153,7 @@ function registerHandlers() {
   handle('rsm:beta', async (enabled) => {
     const token = service.acquire();
     if (enabled === undefined) return betaUpdates;
-    requireValue(typeof enabled === 'boolean' && !savingBeta && !updateDecisionPending, tx('Güncelleme işlemi sürüyor.'), 409);
+    requireValue(typeof enabled === 'boolean' && !savingBeta && !pendingUpdate && !installingUpdate, tx('Güncelleme işlemi sürüyor.'), 409);
     savingBeta = true;
     try {
       await atomicWrite(betaFile, enabled ? 'on' : 'off', () => requireValue(service.same(token), tx('Kasa kilitlendi.'), 423));
@@ -160,6 +161,11 @@ function registerHandlers() {
       return betaUpdates;
     } finally { savingBeta = false; }
   });
+  handle('rsm:update-pending', () => {
+    service.acquire();
+    return pendingUpdate;
+  });
+  handle('rsm:update-decision', decideUpdate);
   handle('rsm:update', () => {
     service.acquire();
     return checkForUpdates(true);
@@ -183,55 +189,55 @@ function registerHandlers() {
 
 function checkForUpdates(manual = false) {
   if (closing || !mainWindow || mainWindow.isDestroyed() || (!manual && !app.isPackaged)) return;
-  if (savingBeta) return { state: 'handled' };
-  if (updateJob) return manual ? updateJob.then(() => ({ state: 'handled' })) : updateJob;
-  updateJob = runUpdateCheck(manual).finally(() => { updateJob = null; });
-  return updateJob;
+  if (savingBeta || installingUpdate) return { state: 'handled' };
+  if (pendingUpdate) return pendingUpdate;
+  if (!updateJob) updateJob = runUpdateCheck().finally(() => { updateJob = null; });
+  if (manual) return updateJob;
+  return updateJob.then(result => {
+    if (result === pendingUpdate && service.status().unlocked) publish('rsm:update-offer', result);
+  }).catch(() => {});
 }
 
-async function runUpdateCheck(manual) {
-  let approved = false;
+async function runUpdateCheck() {
   lastUpdateCheck = Date.now();
-  try {
+  service.tick();
+  const token = service.status().unlocked ? service.acquire() : null;
+  const guard = () => {
+    requireValue(!closing && !mainWindow.isDestroyed(), tx('Uygulama kapanıyor.'), 409);
     service.tick();
-    const token = service.status().unlocked ? service.acquire() : null;
-    const guard = () => {
-      requireValue(!closing && !mainWindow.isDestroyed(), tx('Uygulama kapanıyor.'), 409);
-      if (token) {
-        service.tick();
-        requireValue(service.same(token), tx('Kasa kilitlendi.'), 423);
-      }
-    };
-    const includeBeta = betaUpdates;
-    const result = await updates.check(guard, token?.key, includeBeta);
-    if (savingBeta || includeBeta !== betaUpdates) {
-      updates.decline(result.id);
-      return { state: 'handled' };
-    }
-    updateNeedsUnlock = result.state === 'locked';
-    if (result.state !== 'available' || !result.installable) return result;
-    updateDecisionPending = true;
-    const notes = result.changes.map((line) => '• ' + tx(line)).join('\n');
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      title: result.beta ? tx('Beta güncellemesi') : tx('Yazılım Güncellemesi'),
-      type: 'question',
-      message: `${result.version}${tx(" sürümü hazır. Güncellensin mi?")}`,
-      detail: [notes, tx('Kurulum sırasında uygulama ve açık oturumlar kapanacak.')].filter(Boolean).join('\n\n'),
-      buttons: [tx('Daha sonra'), tx('Güncelle')],
-      defaultId: 0, cancelId: 0, noLink: true,
-    });
-    if (response !== 1) {
-      updates.decline(result.id);
-      return { state: 'handled' };
-    }
-    approved = true;
-    try {
-      await updates.approve(result.id, guard, ({ phase, percent }) => {
-        if (!mainWindow.isDestroyed()) mainWindow.setProgressBar(phase === 'download' ? percent / 100 : 1);
-      }, token?.key);
-    } finally {
-      if (!mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
-    }
+    if (token) requireValue(service.same(token), tx('Kasa kilitlendi.'), 423);
+  };
+  const includeBeta = betaUpdates;
+  const result = await updates.check(guard, token?.key, includeBeta);
+  if (savingBeta || includeBeta !== betaUpdates) {
+    updates.decline(result.id);
+    return { state: 'handled' };
+  }
+  updateNeedsUnlock = result.state === 'locked';
+  if (result.state === 'available' && result.installable) pendingUpdate = result;
+  return result;
+}
+
+async function decideUpdate(id, approved) {
+  const token = service.acquire();
+  requireValue(pendingUpdate && pendingUpdate.id === id && typeof approved === 'boolean',
+    tx('Güncelleme onayı geçersiz veya süresi doldu.'), 409);
+  pendingUpdate = null;
+  if (!approved) {
+    updates.decline(id);
+    return { state: 'declined' };
+  }
+  installingUpdate = true;
+  const guard = () => {
+    service.tick();
+    requireValue(service.same(token), tx('Kasa kilitlendi.'), 423);
+    requireValue(!closing && !mainWindow.isDestroyed(), tx('Uygulama kapanıyor.'), 409);
+  };
+  try {
+    await updates.approve(id, guard, progress => {
+      publish('rsm:update-progress', { id, ...progress });
+      if (!mainWindow.isDestroyed()) mainWindow.setProgressBar(progress.phase === 'download' ? progress.percent / 100 : 1);
+    }, token.key);
     void service.store.audit('update.installer_opened');
     shuttingDown = true;
     setImmediate(async () => {
@@ -240,16 +246,12 @@ async function runUpdateCheck(manual) {
     });
     return { state: 'installing' };
   } catch (error) {
-    if (manual) throw error;
-    if (approved && !closing && !mainWindow.isDestroyed()) {
-      void service.store.audit('update.check_failed');
-      void dialog.showMessageBox(mainWindow, {
-        type: 'error', title: tx('Yazılım Güncellemesi'),
-        message: error instanceof UserError ? error.message : tx('Güncelleme kurulamadı.'),
-      }).catch(() => {});
-    }
-    return { state: 'handled' };
-  } finally { updateDecisionPending = false; }
+    void service.store.audit('update.check_failed');
+    throw error;
+  } finally {
+    installingUpdate = false;
+    if (!mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
+  }
 }
 
 async function transfer(action, body) {
@@ -522,6 +524,7 @@ async function start() {
     lock: () => {
       rdp?.lock();
       terminals?.lock();
+      pendingUpdate = null;
       updates.invalidate();
       stopMedia();
       if (!closing && mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) mainWindow.setFullScreen(false);

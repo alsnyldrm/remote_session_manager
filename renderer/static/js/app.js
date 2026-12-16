@@ -4,7 +4,7 @@ import { tx, language, paletteLabels } from './language.js';
 import { installShell, newConnection as newUnifiedConnection, editConnection as editUnifiedConnection, connectionProtocol, symbols, terminalTab } from './shell-ui.js';
 import { TermTab } from './terminal-tab.js';
 import { sessionDialog } from './shell-dialogs.js';
-import { updateDialog } from './update.js';
+import { updateDialog, showPendingUpdate } from './update.js';
 import { parseAddress } from './address.js';
 // Remote Session Manager masaüstü çalışma alanı.
 import { state, get, post, put, del, on, savePrefs, unwrap, emit } from './api.js';
@@ -255,6 +255,7 @@ class App {
     else if (this.active) this.active.focus();
     else $('address').focus();
     this.startupManagerChecked = true;
+    showPendingUpdate(this.version);
   }
 
   async chooseConfig() {

@@ -134,7 +134,14 @@ test('GitHub güncellemeleri doğru depoyu, imzayı ve kurucu özetini doğrular
   await assert.rejects(updates.approve(offer.id, guard), { status: 409 });
   assert.equal(downloads, 0);
   offer = await updates.check(guard);
-  assert.deepEqual(await updates.approve(offer.id, guard), { state: 'installing' });
+  const progress = [];
+  assert.deepEqual(await updates.approve(offer.id, guard, event => progress.push(event)), { state: 'installing' });
+  const downloadsReported = progress.filter(e => e.phase === 'download');
+  assert.deepEqual(downloadsReported[0], { phase: 'download', percent: 0, received: 0, total: installer.length });
+  assert.equal(downloadsReported.at(-1).percent, 100);
+  assert.equal(downloadsReported.at(-1).received, installer.length);
+  for (const event of downloadsReported) assert.equal(event.percent, Math.floor(event.received * 100 / installer.length));
+  assert.deepEqual(progress.slice(-2), [{ phase: 'verify' }, { phase: 'install' }]);
   assert.equal(launches, 1);
   await assert.rejects(updates.approve(offer.id, guard), { status: 409 });
 

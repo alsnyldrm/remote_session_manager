@@ -1,4 +1,10 @@
 export default {
+  "Güncellemeleri denetle": "Check for updates",
+  "İndir ve kur": "Download and install",
+  "Yeni sürüm": "New version",
+  "Kurucu indiriliyor…": "Downloading installer…",
+  "Kurucu doğrulanıyor…": "Verifying installer…",
+  "Kurulum başlatılıyor…": "Starting installation…",
   "Tek seferlik toplu düzenle": "One-time bulk edit",
   "Klasör Şablonları": "Folder Templates",
   "Klasör şablonu": "Folder template",
