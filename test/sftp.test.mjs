@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import ssh2 from 'ssh2';
@@ -155,6 +155,26 @@ test('SSH exec üzerinden OpenSSH ile klasör, gizli öğe, sembolik bağ ve sud
     assert.equal((await request('list')).path, cwd);
     assert.equal((await runtime.command('sftp', { ...target, operation: 'list' })).path, '/');
     assert.equal((await request('text', { method: 'GET', path: cwd + '/keep' })).content, 'keep');
+    const local = await mkdtemp(path.join(os.tmpdir(), 'rsm-upload-local-'));
+    t.after(() => rm(local, { recursive: true, force: true }));
+    const source = path.join(local, 'folder');
+    await mkdir(path.join(source, 'empty'), { recursive: true });
+    await writeFile(path.join(source, 'zero'), '');
+    const data = Buffer.alloc(2 * 1024 * 1024 + 1, 42);
+    await writeFile(path.join(source, '.large'), data);
+    await symlink(local, path.join(source, 'link'));
+    const uploaded = await runtime.uploadDropped({ ...target, sudoId, path: cwd }, [source]);
+    assert.deepEqual(uploaded, { files: 2, folders: 2, skipped: 1 });
+    assert.deepEqual(await readFile(cwd + '/folder/.large'), data);
+    assert.equal((await stat(cwd + '/folder/zero')).size, 0);
+    assert.ok(!existsSync(cwd + '/folder/link'));
+    const original = (await stat(cwd + '/keep')).mode;
+    await symlink(cwd + '/keep', cwd + '/folder/remote-link');
+    const permissions = await request('op', { body: { op: 'chmod', path: cwd + '/folder', scope: 'all', mode: '750' } });
+    assert.deepEqual(permissions, { changed: 4 });
+    assert.equal((await stat(cwd + '/folder/empty')).mode & 0o777, 0o750);
+    assert.equal((await stat(cwd + '/folder/.large')).mode & 0o777, 0o750);
+    assert.equal((await stat(cwd + '/keep')).mode, original);
     const remove = () => request('remove', { path: cwd, items: [{ name: 'dir', dir: true }] });
     assert.deepEqual(await remove(), { cancelled: true });
     assert.ok(existsSync(cwd + '/dir/sub/.hidden'));
@@ -164,8 +184,75 @@ test('SSH exec üzerinden OpenSSH ile klasör, gizli öğe, sembolik bağ ve sud
     assert.ok(!existsSync(cwd + '/dir'));
     await runtime.command('sftp-sudo', { ...target, enabled: false, sudoId });
     await assert.rejects(request('list'), { status: 409 });
-    assert.deepEqual(audit, ['sftp.sudo_opened', 'sftp.removed', 'sftp.sudo_closed']);
+    assert.deepEqual(audit, ['sftp.sudo_opened', 'sftp.uploaded', 'sftp.permissions_changed', 'sftp.removed', 'sftp.sudo_closed']);
     await runtime.command('sftp-sudo', { ...enable });
     runtime.lock();
     assert.equal(entry.sudo, undefined);
   });
+
+test('SFTP klasör seçimi ve bırakma, dizin yapısını, gizli dosyaları ve boş klasörleri korur', async t => {
+  const { runtime, files, events, audit } = await setup(t);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'rsm-upload-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const local = path.join(root, 'Çalışma 1');
+  await mkdir(path.join(local, 'alt', 'boş'), { recursive: true });
+  await writeFile(path.join(local, '.gizli'), 'gizli');
+  await writeFile(path.join(local, 'alt', 'dosya'), 'yeni');
+  await writeFile(path.join(root, 'tek'), 'ayrı');
+  runtime.dialogs.openFolders = () => [local];
+  const dest = { ...target, path: '/' };
+  const result = await runtime.command('upload-local', { ...dest, folders: true });
+  assert.deepEqual(result, { files: 2, folders: 3, skipped: 0 });
+  assert.equal(files.get('/Çalışma 1/.gizli').data.toString(), 'gizli');
+  assert.equal(files.get('/Çalışma 1/alt/dosya').data.toString(), 'yeni');
+  assert.equal(files.get('/Çalışma 1/alt/boş').mode, 0o40755);
+  assert.equal(new Set(events.filter(e => e.t === 'transfer').map(e => e.transfer_id)).size, 1);
+  files.get('/Çalışma 1/alt/dosya').data = Buffer.from('eski');
+  runtime.dialogs.confirm = message => message.includes('.gizli');
+  assert.deepEqual(await runtime.uploadDropped(dest, [local, path.join(root, 'tek')]), { files: 2, folders: 3, skipped: 1 });
+  assert.equal(files.get('/Çalışma 1/alt/dosya').data.toString(), 'eski');
+  assert.equal(files.get('/tek').data.toString(), 'ayrı');
+  assert.deepEqual(audit, ['sftp.uploaded', 'sftp.uploaded']);
+  await assert.rejects(runtime.uploadDropped(dest, ['relative']), { status: 400 });
+  await assert.rejects(runtime.uploadDropped({ ...dest, generation: 2 }, [local]), { status: 404 });
+  files.set('/Çalışma 1', { mode: 0o120777 });
+  await assert.rejects(runtime.uploadDropped(dest, [local]), /Sembolik bağlantı/);
+  assert.equal(await runtime.command('upload-local', { ...dest, paths: [local] }), null);
+});
+
+test('SFTP klasör aktarımı durdurulunca sıradaki öğeye geçilmez', async t => {
+  const { runtime, files } = await setup(t);
+  const root = await mkdtemp(path.join(os.tmpdir(), 'rsm-stop-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, 'sub'));
+  await writeFile(path.join(root, 'sub', 'file'), 'fixture');
+  runtime.send = event => {
+    if (event.t === 'transfer' && !event.done) {
+      void runtime.command('cancel-transfer', { ...target, transfer_id: event.transfer_id });
+    }
+  };
+  await assert.rejects(runtime.uploadDropped({ ...target, path: '/' }, [root]), { status: 409 });
+  assert.deepEqual([...files.keys()], ['/note.txt']);
+});
+
+test('SFTP chmod kapsamını klasör için zorunlu tutar, yalnız klasörler ile tüm içerik seçeneklerini ayırır', async t => {
+  const { runtime, files } = await setup(t);
+  files.set('/data', { mode: 0o40750 });
+  files.set('/data/sub', { mode: 0o40710 });
+  files.set('/data/sub/.txt', { mode: 0o100640, data: Buffer.alloc(0) });
+  files.set('/data/link', { mode: 0o120777 });
+  const modes = () => [...files.values()].map(f => f.mode & 0o7777);
+  const apply = (scope, mode = '755', file = '/data') => runtime.command('sftp', {
+    ...target, operation: 'op', body: { op: 'chmod', path: file, mode, scope },
+  });
+  await assert.rejects(apply(), { status: 400 });
+  await assert.rejects(apply('unknown'), { status: 400 });
+  await assert.rejects(apply('all', '888'), { status: 400 });
+  await assert.rejects(apply('self', '700', '/data/link'), /Sembolik bağlantı/);
+  assert.deepEqual(await apply('self'), { changed: 1 });
+  assert.deepEqual(modes(), [0o640, 0o755, 0o710, 0o640, 0o777]);
+  assert.deepEqual(await apply('folders', '2750'), { changed: 2 });
+  assert.deepEqual(modes(), [0o640, 0o2750, 0o2750, 0o640, 0o777]);
+  assert.deepEqual(await apply('all', '700'), { changed: 3 });
+  assert.deepEqual(modes(), [0o640, 0o700, 0o700, 0o700, 0o777]);
+});

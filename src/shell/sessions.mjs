@@ -1,11 +1,12 @@
 import { sudoSftp } from './sftp-sudo.mjs';
-import { removeSelection, sftpError } from './sftp-files.mjs';
+import { uploadSelection } from './sftp-upload.mjs';
+import { changePermissions, removeSelection, sftpError } from './sftp-files.mjs';
 import { tx } from '../../renderer/static/js/language.js';
 import { createHash, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
-import { open, rm, stat, mkdir, realpath, lstat } from 'node:fs/promises';
+import { open, rm, mkdir, realpath, lstat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Transform, Readable } from 'node:stream';
 import path from 'node:path';
@@ -637,36 +638,47 @@ export class TerminalSessions {
     const s=await this.sftp(r,body.sudoId),file=remotePath(body.path||'.');
     const guard = () => this.guardSftp(r, body.sudoId);
     guard();
-    if (body.operation === 'remove') {
+    const chmod = body.operation === 'op' && body.body?.op === 'chmod';
+    if (body.operation === 'remove' || chmod) {
       const controller = new AbortController(), transfer_id = randomUUID();
       const check = () => {
         guard();
-        requireValue(!controller.signal.aborted, tx('Silme durduruldu.'), 409);
+        requireValue(!controller.signal.aborted, chmod ? tx('İzin değişikliği durduruldu.') : tx('Silme durduruldu.'), 409);
       };
       let last = 0;
       r.transfers ??= new Map();
       r.transfers.set(transfer_id, controller);
       try {
-        const result = await removeSelection({
-          directory: body.path, items: body.items, elevated: !!body.sudoId, guard: check,
-          confirm: this.dialogs.confirmRemoval,
-          call: async (method, target) => {
+        const options = {
+          call: async (method, ...args) => {
             check();
-            const value = await callback(s, method, target);
+            const value = await callback(s, method, ...args);
             guard();
             return value;
           },
-          progress: removed => {
+          progress: count => {
             if (Date.now() - last < 200) return;
             last = Date.now();
-            this.event(r, { t: 'sftp-removal', transfer_id, removed });
+            this.event(r, chmod ? { t: 'sftp-chmod', transfer_id, changed: count }
+              : { t: 'sftp-removal', transfer_id, removed: count });
           },
+        };
+        if (chmod) {
+          const { path, mode, scope } = body.body;
+          const result = await changePermissions({ ...options, source: remotePath(path), mode, scope });
+          void this.service.store.audit('sftp.permissions_changed').catch(() => {});
+          return result;
+        }
+        const result = await removeSelection({
+          ...options, directory: body.path, items: body.items, elevated: !!body.sudoId,
+          guard: check, confirm: this.dialogs.confirmRemoval,
         });
         if (result.removed) void this.service.store.audit('sftp.removed').catch(() => {});
         return result;
       } catch (error) {
         guard();
-        void this.service.store.audit(controller.signal.aborted ? 'sftp.removal_stopped' : 'sftp.removal_failed').catch(() => {});
+        const action = chmod ? 'sftp.permissions' : 'sftp.removal';
+        void this.service.store.audit(action + (controller.signal.aborted ? '_stopped' : '_failed')).catch(() => {});
         throw error;
       } finally { r.transfers.delete(transfer_id); }
     }
@@ -690,7 +702,6 @@ export class TerminalSessions {
       const b=body.body||{},source=remotePath(b.path);if(b.op==='mkdir')await callback(s,'mkdir',source);
       else if(b.op==='touch'){const h=await callback(s,'open',source,'wx');await callback(s,'close',h);}
       else if(b.op==='rename'){const target=remotePath(b.target);let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw err;}requireValue(!exists,tx('Hedef zaten var; farklı bir ad seçin.'),409);await callback(s,'rename',source,target);}
-      else if(b.op==='chmod'){requireValue(typeof b.mode==='string'&&/^[0-7]{3,4}$/.test(b.mode),tx('İzin üç veya dört sekizlik rakamdan oluşmalı.'));await callback(s,'chmod',source,Number.parseInt(b.mode,8));}
       else throw new UserError(400,tx('Dosya işlemi geçersiz.'));guard();return {ok:true};
     }
     if(body.operation==='upload-bytes'){
@@ -701,21 +712,82 @@ export class TerminalSessions {
     }
     throw new UserError(404,tx('SFTP işlemi bulunamadı.'));
   }
-  async streamTransfer(r,input,output,info){
-    this.guard(r);const transfer_id=randomUUID(),controller=new AbortController();r.transfers??=new Map();r.transfers.set(transfer_id,controller);let loaded=0,last=0;
-    const publish=(done=false,cancelled=false)=>this.event(r,{t:'transfer',transfer_id,...info,loaded,done,cancelled});
-    publish();const meter=new Transform({transform:(chunk,_encoding,callback)=>{try{this.guard(r);loaded+=chunk.length;if(Date.now()-last>100){last=Date.now();publish();}callback(null,chunk);}catch(error){callback(error);}}});
-    try{await pipeline(input,meter,output,{signal:AbortSignal.any([r.controller.signal,controller.signal])});this.guard(r);publish(true);}
-    catch(error){publish(true,true);if(error.name==='AbortError')throw new UserError(409,tx('Dosya aktarımı durduruldu.'));throw error;}
-    finally{r.transfers.delete(transfer_id);}
+  async withTransfer(r, work) {
+    this.guard(r);
+    const transfer_id = randomUUID(), controller = new AbortController();
+    const signal = AbortSignal.any([r.controller.signal, controller.signal]);
+    r.transfers ??= new Map();
+    r.transfers.set(transfer_id, controller);
+    let info, loaded = 0, last = 0;
+    const publish = (done = false, cancelled = false) => {
+      if (info) this.event(r, { t: 'transfer', transfer_id, ...info, loaded, done, cancelled });
+    };
+    const start = next => { info = next; loaded = 0; publish(); };
+    const check = () => {
+      this.guard(r);
+      requireValue(!signal.aborted, tx('Dosya aktarımı durduruldu.'), 409);
+    };
+    const stream = async (input, output, next) => {
+      start(next);
+      const meter = new Transform({ transform: (chunk, _encoding, done) => {
+        try {
+          check();
+          loaded += chunk.length;
+          if (Date.now() - last > 100) { last = Date.now(); publish(); }
+          done(null, chunk);
+        } catch (error) { done(error); }
+      } });
+      await pipeline(input, meter, output, { signal });
+      check();
+    };
+    try {
+      const result = await work({ check, start, stream });
+      publish(true);
+      return result;
+    } catch (error) {
+      publish(true, true);
+      if (error.name === 'AbortError') throw new UserError(409, tx('Dosya aktarımı durduruldu.'));
+      throw error;
+    } finally { r.transfers.delete(transfer_id); }
   }
-  async uploadLocal(r,body){
-    const directory=remotePath(body.path||'.'),files=await this.dialogs.openMany?.();if(!files)return null;
-    const s=await this.sftp(r,body.sudoId);for(const file of files){this.guard(r);const info=await stat(file);requireValue(info.isFile(),tx('Yalnız dosya yüklenebilir.'));const target=path.posix.join(directory,path.basename(file));
-      let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw err;}
-      if(exists){const accept=await this.dialogs.confirm?.(tx('Uzak dosyanın üzerine yazılsın mı?'));this.guard(r);if(!accept)continue;}
-      const input=createReadStream(file),output=s.createWriteStream(target,{flags:exists?'w':'wx'});await this.streamTransfer(r,input,output,{name:path.basename(file),total:info.size,direction:'upload'});this.guard(r);
-    }return {ok:true};
+  streamTransfer(r, input, output, info) {
+    return this.withTransfer(r, ({ stream }) => stream(input, output, info));
+  }
+  async uploadDropped(body, paths) {
+    this.service.acquire();
+    const r = this.get(body);
+    requireValue(Array.isArray(paths) && paths.length && paths.every(file =>
+      typeof file === 'string' && path.isAbsolute(file) && !file.includes('\0')),
+      tx('Bırakılan öğeler okunamadı. Yükle menüsünden seçim yapın.'));
+    try { return await this.uploadLocal(r, body, paths); }
+    catch (error) { throw sftpError(error, 'upload'); }
+  }
+  async uploadLocal(r, body, dropped) {
+    const directory = remotePath(body.path || '.');
+    this.guardSftp(r, body.sudoId);
+    const sources = dropped ?? await (body.folders === true ? this.dialogs.openFolders?.() : this.dialogs.openMany?.());
+    if (!sources?.length) return null;
+    const s = await this.sftp(r, body.sudoId);
+    return this.withTransfer(r, async ({ check, start, stream }) => {
+      const guard = () => { check(); this.guardSftp(r, body.sudoId); };
+      const result = await uploadSelection({
+        sources, directory, guard, confirm: this.dialogs.confirm,
+        call: async (method, ...args) => {
+          guard();
+          const value = await callback(s, method, ...args);
+          guard();
+          return value;
+        },
+        progress: name => start({ name, direction: 'upload', total: 0 }),
+        send: (local, remote, name, total, exists) => {
+          guard();
+          return stream(createReadStream(local), s.createWriteStream(remote, { flags: exists ? 'w' : 'wx' }),
+            { name, total, direction: 'upload' });
+        },
+      });
+      void this.service.store.audit('sftp.uploaded').catch(() => {});
+      return result;
+    });
   }
   async downloadLocal(r,body){
     const remote=remotePath(body.path),file=await this.dialogs.save?.(path.posix.basename(remote),[]);if(!file)return null;const s=await this.sftp(r,body.sudoId);this.guard(r);

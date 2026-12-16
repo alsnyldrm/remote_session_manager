@@ -165,6 +165,7 @@ function registerHandlers() {
     return checkForUpdates(true);
   });
   handle('rsm:clipboard',async()=>{const token=service.acquire();const value=await clipboard.readText();service.tick();requireValue(service.same(token),tx('Kasa kilitlendi.'),423);requireValue(value.length<=2*1024*1024,tx('Pano metni en fazla 2 MiB olabilir.'));return value;});
+  handle('rsm:sftp-drop', (body, paths) => terminals.uploadDropped(object(body), paths));
   handle('rsm:terminal', (action, body={}) => terminals.command(action,object(body)));
   handle('rsm:external', async (url) => { service.acquire();requireValue(typeof url==='string'&&url.length<=4096,tx('Adres geçersiz.'));let parsed;try{parsed=new URL(url);}catch{throw new UserError(400,tx('Adres geçersiz.'));}requireValue(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password,tx('Yalnız HTTP veya HTTPS bağlantıları açılabilir.'));await shell.openExternal(parsed.href);return true;});
   handle('rsm:rdp', (action, body) => rdp.command(action, object(body)));
@@ -415,6 +416,12 @@ async function openWindow() {
     logDirectoryFile: path.join(app.getPath('userData'), 'terminal-log-directory.json'), dialogs:{
     open:async(title,extensions)=>{const r=await dialog.showOpenDialog(mainWindow,{title,filters:[{name:tx('Şifreli terminal kaydı'),extensions}],properties:['openFile']});return r.canceled?null:r.filePaths[0];},
     directory:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:tx('Terminal günlükleri için klasör seç'),defaultPath:logsDirectory,properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];},
+    openFolders: async () => {
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: tx('SFTP ile yüklenecek klasörleri seç'), properties: ['openDirectory', 'multiSelections'],
+      });
+      return result.canceled ? null : result.filePaths;
+    },
     openMany:async()=>{const r=await dialog.showOpenDialog(mainWindow,{title:tx('SFTP ile yüklenecek dosyaları seç'),properties:['openFile','multiSelections']});return r.canceled?null:r.filePaths;},
     save:async(defaultPath,extensions)=>{const r=await dialog.showSaveDialog(mainWindow,{title:tx('Dosyayı kaydet'),defaultPath:extensions.includes('rsmlog')?path.join(logsDirectory,defaultPath):defaultPath,filters:extensions.length?[{name:tx('Şifreli terminal kaydı'),extensions}]:undefined,properties:['showOverwriteConfirmation']});return r.canceled?null:r.filePath;},
     confirmRemoval: async (message, detail) => (await dialog.showMessageBox(mainWindow, {

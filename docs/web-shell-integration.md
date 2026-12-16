@@ -32,7 +32,7 @@ Eski bağlantıda protokol alanı yoksa RDP kabul edilir. RDP protokol motoru, s
 | Tüm terminallere tuş yayını | Açık onayla etkinleştirilir; RDP'ye terminal metni gönderilmez; kasa kilitlenince kapatılır |
 | Hızlı komut kümeleri/klasörleri | Aynı hiyerarşik yönetici; metin, menü, HTTP/HTTPS bağlantısı, SSH betiği; simge/renk/hedef/gecikme, çoğaltma ve sıralama |
 | Vurgulama kümeleri | Aynı anahtar sözcük/düzenli ifade, renk, kalın ve alt çizgi seçenekleri; açık terminallere uygulanır |
-| SFTP | Aynı SSH bağlantısı üzerinden listeleme, çoklu seçim, yerel dosya seçerek yükleme, sürükle-bırak, indirme, klasör/dosya oluşturma, chmod, yeniden adlandırma ve silme |
+| SFTP | Aynı SSH bağlantısı üzerinden listeleme, çoklu seçim, dosya ve klasör yükleme, sürükle-bırak, indirme, klasör/dosya oluşturma, kapsam seçimiyle chmod, yeniden adlandırma ve silme |
 | SFTP metin editörü | En fazla 2 MiB UTF-8; Ctrl+S / Ctrl+Shift+S; BOM ve CR/LF/CRLF korunur; sürüm özetiyle çakışma reddi; farklı hedef üzerine yazma onayı; değişikliklerle kapatma kararı |
 | SFTP dosya/klasör yer imleri | Aynı kasa içinde sunucu/port/SSH kullanıcısına bağlı; dosyanın üst klasörünü açıp dosyayı seçme, yıldız ve açık pencereler arasında eşitleme |
 | SSH/OpenSSH/Xshell/CSV içe aktarma | **Dosya → Kasa aktarım aracı… → İçe aktarım** ile OpenSSH config, .xsh, .xts ve CSV aynı dosya seçicisinden tanınır. OpenSSH ve Xshell dosyalarından bağlantı ayarları aktarılır. |
@@ -51,7 +51,7 @@ Yerel `COM1`, `COM8` gibi portlar otomatik listelenir veya elle girilir. Baud (5
 - Web sunucusu, PostgreSQL, Python, tenant, SAML/Entra ve hesap/yönetici girişi yoktur. Bunlar proje talimatındaki tek yerel profil ve kasa karşılığıyla değiştirilmiştir. Eski web hesabı veritabanı ve sunucu pepper'ı masaüstü uygulamasına kopyalanmaz. Web Shell'in dışa verdiği SSH CSV'si ve anahtar aktarımı kullanılabilir.
 - Yerel serial cihazı bu bilgisayarda açılır. SSH tünelinin yerel tarafı web konteyneri yerine bu bilgisayardır. Dış web bağlantıları varsayılan tarayıcıda açılır.
 - Düz metin terminal günlüğü/tamponu indirilmez; proje güvenlik kuralına göre `.rsmlog` şifrelidir. Kilitleme terminal tamponlarını ve bekleyen komutları siler, SSH/serial bağlantılarını ve tünelleri kapatır. Kayıt durdurulup kaydedilmediyse bellekteki içerik kilitlemede silinir. Kayıtlar başka bilgisayarda **aynı tam kasa yedeği** ile açılır; seçmeli aktarım yeni veri anahtarı üretir, bu nedenle eski `.rsmlog` dosyalarını çözmez.
-- SFTP **Yükle** ve **İndir** yerel dosya seçicisiyle akış halinde çalışır. Renderer belleğine alınan sürükle-bırak dosyası en fazla 2 MiB'dir; büyük dosya için Yükle kullanılır. Özel anahtar export dosyası şifreli PKCS#8 biçimindedir.
+- SFTP **Yükle** menüsü dosya ve klasör seçimini destekler. Yerel dosya ve klasörler sürükle-bırak ile de akış halinde yüklenir. **İndir** seçilen dosyaları yerel diske kaydeder. Özel anahtar export dosyası şifreli PKCS#8 biçimindedir.
 - TELNET/RLOGIN/X11 ve X/Y/ZMODEM Web Shell'de de uygulanmamıştı; eklenmiş sayılmaz. Yerel `.exe` veya JS/VBScript çalıştırma, kaynak uygulamadaki gibi hızlı komut türü değildir.
 - Windows x64 kurucusunu üretip içeriğini doğrulamak gerçek Windows kabul testinin yerine geçmez. Fiziksel COM aygıtı, Windows sürücüleri ve kullanıcının Windows RDP hedefi gerçek Windows makinesinde ayrıca sınanmalıdır.
 

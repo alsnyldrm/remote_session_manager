@@ -75,6 +75,8 @@
 .sftp-bar input { flex: 1; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); font-family: var(--mono); outline: none; }
 .sftp .table-wrap { flex: 1; max-height: none; position: relative; }
 .sftp .table-wrap.dragging { outline: 3px dashed var(--primary); outline-offset: -3px; }
+.sftp-status > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sftp-status > button { flex-shrink: 0; }
 .sftp-status { font-size: 12px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
 .progress { height: 6px; flex: 1; background: var(--surface-3); border-radius: 3px; overflow: hidden; }
 .progress > i { display: block; height: 100%; background: var(--primary); width: 0; transition: width .2s; }

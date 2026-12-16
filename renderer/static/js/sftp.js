@@ -1,6 +1,6 @@
 import { tx } from './language.js';
 // SFTP dosya aktarım penceresi (Xftp benzeri) — açık terminal bağlantısını kullanır.
-import { terminal, state } from './api.js';
+import { terminal, state, unwrap } from './api.js';
 import { el, icon, openDialog, showMenu, confirmDialog, formDialog, toast, fmtBytes, fmtDate } from './ui.js';
 import { sftpEditor } from './sftp-editor.js';
 import { sftpBookmarks } from './sftp-bookmarks.js';
@@ -22,10 +22,10 @@ export function sftpWindow(tab) {
   const progress = el('div', { class: 'progress', hidden: true }, bar);
   let transferId=null;
   const cancelTransfer=el('button',{class:'btn sm',type:'button',hidden:true,onclick:()=>{if(transferId)terminal('cancel-transfer',{...detail(),transfer_id:transferId}).catch(error=>toast(error.message,'err'));}},tx('Aktarımı iptal et'));
-  const stopRemoval = el('button', { class: 'btn sm', type: 'button', hidden: true }, tx('Silmeyi durdur'));
-  stopRemoval.addEventListener('click', async () => {
-    stopRemoval.disabled = true;
-    try { await terminal('cancel-transfer', { ...detail(), transfer_id: stopRemoval.dataset.id }); }
+  const stopBatch = el('button', { class: 'btn sm', type: 'button', hidden: true }, tx('Silmeyi durdur'));
+  stopBatch.addEventListener('click', async () => {
+    stopBatch.disabled = true;
+    try { await terminal('cancel-transfer', { ...detail(), transfer_id: stopBatch.dataset.id }); }
     catch (error) { if (busy) toast(error.message, 'err'); }
   });
   const stopProgress=window.desktop.onTerminal(event=>{
@@ -35,15 +35,21 @@ export function sftpWindow(tab) {
       toast(tx('Sudo oturumu kapalı.'), 'warn');
       void load('.');
     }
-    if (event.t === 'sftp-removal' && busy) {
-      stopRemoval.dataset.id = event.transfer_id;
-      stopRemoval.hidden = false;
-      status.textContent = `${tx('Silinen öğe sayısı')} · ${event.removed}`;
+    if (['sftp-removal', 'sftp-chmod'].includes(event.t) && busy) {
+      const chmod = event.t === 'sftp-chmod';
+      stopBatch.dataset.id = event.transfer_id;
+      stopBatch.textContent = chmod ? tx('İzin değişikliğini durdur') : tx('Silmeyi durdur');
+      stopBatch.hidden = false;
+      status.textContent = chmod ? `${tx('İzni değiştirilen öğe sayısı')} · ${event.changed}`
+        : `${tx('Silinen öğe sayısı')} · ${event.removed}`;
       return;
     }
     if (event.t !== 'transfer') return;
     transferId=event.done?null:event.transfer_id;progress.hidden=event.done;cancelTransfer.hidden=event.done;
-    bar.style.width=(event.total?Math.min(100,event.loaded/event.total*100):0)+'%';status.textContent=(event.cancelled?tx('İptal: '):event.direction==='upload'?tx('Yükleme: '):tx('İndirme: '))+event.name+' · '+fmtBytes(event.loaded)+' / '+fmtBytes(event.total);
+    bar.style.width = (event.total ? Math.min(100, event.loaded / event.total * 100) : 0) + '%';
+    const label = event.cancelled ? tx('İptal: ') : event.direction === 'upload' ? tx('Yükleme: ') : tx('İndirme: ');
+    status.textContent = label + event.name + (event.total ? ' · ' + fmtBytes(event.loaded) + ' / ' + fmtBytes(event.total) : '');
+    status.title = status.textContent;
   });
   const tableWrap = el('div', { class: 'table-wrap' });
   const bookmarks = sftpBookmarks(tid, openBookmark, () => draw());
@@ -64,7 +70,12 @@ export function sftpWindow(tab) {
     body.querySelector('.sftp-bar').inert = value;
     tableWrap.inert = value || loading;
     sudo.disabled = value;
-    if (!value) status.textContent = `${entries.length}${tx(" öğe")}`;
+    if (!value) {
+      stopBatch.hidden = true;
+      stopBatch.disabled = false;
+      status.title = '';
+      status.textContent = `${entries.length}${tx(" öğe")}`;
+    }
   }
   const endSudo = id => terminal('sftp-sudo', { id: tid, generation, sudoId: id, enabled: false });
   sudo.addEventListener('click', async () => {
@@ -187,9 +198,27 @@ export function sftpWindow(tab) {
   }
 
   async function download(e){try{await terminal('download-local',{...detail(),path:join(e.name)});}catch(error){toast(error.message,'err');}}
-  async function upload(files){
-    try{progress.hidden=false;for(const file of files){status.textContent=tx('Yükleniyor: ')+file.name;await terminal('sftp',{...detail(),operation:'upload-bytes',path:join(file.name),bytes:new Uint8Array(await file.arrayBuffer())});}await load(cwd);}
-    catch(error){toast(error.message,'err');}finally{progress.hidden=true;bar.style.width='0';}
+  async function runBatch(message, task) {
+    if (busy || loading || transferId || disposed) return;
+    setBusy(true);
+    status.textContent = message;
+    try { await task(); }
+    catch (error) { toast(error.message, 'err', 8500); }
+    finally {
+      if (!disposed) await load(cwd);
+      setBusy(false);
+    }
+  }
+  function upload(folders, files) {
+    return runBatch(tx('Yükleniyor…'), async () => {
+      const target = { ...detail(), path: cwd };
+      const result = files ? await unwrap(window.desktop.uploadDrop(target, files))
+        : await terminal('upload-local', { ...target, folders });
+      if (!result) return;
+      const summary = [`${tx('Dosya')} · ${result.files}`, `${tx('Klasör')} · ${result.folders}`];
+      if (result.skipped) summary.push(`${tx('Atlanan')} · ${result.skipped}`);
+      toast(tx('Yükleme tamamlandı.') + ' ' + summary.join('   '), result.skipped ? 'warn' : 'ok');
+    });
   }
 
   const sel = () => entries.filter((e) => selected.has(e.name));
@@ -207,8 +236,6 @@ export function sftpWindow(tab) {
     },
     mkdir: async () => { const v = await formDialog({ title: tx('Yeni Klasör'), fields: [{ name: 'n', label: tx('Klasör adı') }] }); if (v?.n) { await op({ op: 'mkdir', path: join(v.n) }); load(cwd); } },
     touch: async () => { const v = await formDialog({ title: tx('Yeni Dosya'), fields: [{ name: 'n', label: tx('Dosya adı') }] }); if (v?.n) { await op({ op: 'touch', path: join(v.n) }); load(cwd); } },
-    legacyUpload: () => { const i = el('input', { type: 'file', multiple: true, style: { display: 'none' } }); i.addEventListener('change', () => { upload([...i.files]); i.remove(); }); document.body.append(i); i.click(); },
-    upload: async()=>{await terminal('upload-local',{...detail(),path:cwd});await load(cwd);},
     download: () => { const s = sel().filter((e) => !e.dir); if (!s.length) toast(tx('İndirilecek dosya seçin.'), 'warn'); s.forEach(download); },
     rename: async () => {
       const [e] = sel(); if (!e) return toast(tx('Bir öğe seçin.'), 'warn');
@@ -216,45 +243,62 @@ export function sftpWindow(tab) {
       if (v?.n && v.n !== e.name) { await op({ op: 'rename', path: join(e.name), target: join(v.n) }); load(cwd); }
     },
     chmod: async () => {
-      const [e] = sel(); if (!e) return toast(tx('Bir öğe seçin.'), 'warn');
-      const v = await formDialog({ title: tx('İzinleri Değiştir'), fields: [{ name: 'm', label: tx('Sekizlik izin'), value: '644', hint: `${tx("Mevcut: ")}${e.perm}` }] });
-      if (v?.m) { await op({ op: 'chmod', path: join(e.name), mode: v.m }); load(cwd); }
+      const selectedItems = sel();
+      if (selectedItems.length !== 1) return toast(tx('İzinleri değiştirmek için tek bir öğe seçin.'), 'warn');
+      const [item] = selectedItems;
+      if (item.link) return toast(tx('Sembolik bağlantının izinleri değiştirilemez.'), 'warn');
+      const target = { ...detail(), path: join(item.name) };
+      const fields = [{ name: 'mode', label: tx('Sekizlik izin'), value: item.perm.padStart(3, '0') }];
+      if (item.dir) fields.push({
+        name: 'scope', label: tx('Uygulama kapsamı'), type: 'select', value: 'self',
+        options: [
+          { value: 'self', label: tx('Yalnızca bu klasör') },
+          { value: 'folders', label: tx('Bu klasör ve tüm alt klasörler') },
+          { value: 'all', label: tx('Bu klasör, alt klasörler ve dosyalar') },
+        ],
+        hint: tx('Dosyalara aynı izin yalnızca son seçenekte uygulanır. Sembolik bağlantılar atlanır.'),
+      });
+      const answer = await formDialog({ title: tx('İzinleri Değiştir'), width: 540, icon: 'shield',
+        intro: target.path, fields, okLabel: tx('Uygula') });
+      if (!answer) return;
+      await runBatch(tx('İzinler değiştiriliyor…'), async () => {
+        const result = await terminal('sftp', { ...target, operation: 'op',
+          body: { op: 'chmod', path: target.path, mode: answer.mode, scope: answer.scope } });
+        toast(`${tx('İzni değiştirilen öğe sayısı')} · ${result.changed}`, 'ok');
+      });
     },
     remove: async () => {
-      if (busy || loading || transferId) return;
       const items = sel().map(({ name, dir }) => ({ name, dir }));
       if (!items.length) return toast(tx('Silinecek öğe seçin.'), 'warn');
-      setBusy(true);
-      status.textContent = tx('Siliniyor…');
-      try {
+      await runBatch(tx('Siliniyor…'), async () => {
         const result = await request('remove', { path: cwd, items });
         if (!result.cancelled) {
           selected.clear();
           toast(`${tx('Silinen öğe sayısı')} · ${result.removed}`, 'ok');
         }
-      } catch (error) { toast(error.message, 'err', 8500); }
-      finally {
-        stopRemoval.hidden = true;
-        stopRemoval.disabled = false;
-        if (!disposed) await load(cwd);
-        setBusy(false);
-      }
+      });
     },
   };
   const b = (ic, title, fn) => { const x = el('button', { class: 'tb-btn', title }, icon(ic)); x.addEventListener('click', () => Promise.resolve(fn()).catch((e) => toast(e.message, 'err'))); return x; };
+  const uploadButton = el('button', { class: 'tb-btn', type: 'button', title: tx('Yükle'), 'aria-haspopup': 'menu' },
+    icon('upload'), icon('chev-d', 'sm'));
+  uploadButton.addEventListener('click', () => showMenu(0, 0, [
+    { label: tx('Dosya yükle…'), icon: 'upload', action: () => upload(false) },
+    { label: tx('Klasör yükle…'), icon: 'folder', action: () => upload(true) },
+  ], { anchor: uploadButton }));
   pathInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); load(pathInput.value); } });
   tableWrap.append(el('table', { class: 'grid' }, el('thead', {}, el('tr', {}, ...[tx('Ad'), tx('Boyut'), tx('Değiştirilme'), tx('İzinler'), tx('Sahip')].map((h) => el('th', {}, h)))), tbody));
   tableWrap.addEventListener('dragover', (e) => { e.preventDefault(); tableWrap.classList.add('dragging'); });
   tableWrap.addEventListener('dragleave', () => tableWrap.classList.remove('dragging'));
-  tableWrap.addEventListener('drop', (e) => { e.preventDefault(); tableWrap.classList.remove('dragging'); if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); });
+  tableWrap.addEventListener('drop', (e) => { e.preventDefault(); tableWrap.classList.remove('dragging'); if (e.dataTransfer.files.length) void upload(false, [...e.dataTransfer.files]); });
 
   const body = el('div', { class: 'sftp' },
     el('div', { class: 'sftp-bar' }, b('up', tx('Üst klasör'), actions.up), b('home', tx('Ev dizini'), actions.home), b('refresh', tx('Yenile'), actions.refresh), pathInput, ...bookmarks.controls,
-      b('folder-plus', tx('Yeni klasör'), actions.mkdir), b('new', tx('Yeni dosya'), actions.touch), b('upload', tx('Yükle'), actions.upload), b('download', tx('İndir'), actions.download),
+      b('folder-plus', tx('Yeni klasör'), actions.mkdir), b('new', tx('Yeni dosya'), actions.touch), uploadButton, b('download', tx('İndir'), actions.download),
       el('button', { class: 'tb-btn sftp-edit-button', title: tx('Editör ile aç'), type: 'button', onclick: () => actions.edit().catch((e) => toast(e.message, 'err')) }, icon('edit'), tx('Editör ile aç')),
       b('edit', tx('Yeniden adlandır'), actions.rename), b('shield', tx('İzinler (chmod)'), actions.chmod), b('trash', tx('Sil'), actions.remove)),
     tableWrap,
-    el('div', { class: 'sftp-status' }, sudo, status, stopRemoval, progress,cancelTransfer, el('span', { class: 'hint' }, tx('Dosyaları buraya sürükleyip bırakarak yükleyebilirsiniz.'))));
+    el('div', { class: 'sftp-status' }, sudo, status, stopBatch, progress,cancelTransfer, el('span', { class: 'hint' }, tx('Dosya veya klasörleri buraya sürükleyip bırakın.'))));
   openDialog({ title: `SFTP — ${tab.info?.username || ''}@${tab.info?.host || tab.title}`, icon: 'sftp', width: 980, body, beforeClose: () => !busy,
     onClose: () => {
       disposed = true;

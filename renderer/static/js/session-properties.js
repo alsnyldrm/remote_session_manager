@@ -319,7 +319,7 @@ export async function openSessionProperties(app, session, { folderId = null, pre
   forwards.node.addEventListener('change', () => { if (bulk) { bulkApplied.add('forwards'); syncBulk(); } });
   p = page('sftp', 'SFTP', 'sftp', 'ssh');
   option(p, 'sftp_directory', tx('Uzak başlangıç klasörü'), el('input', { value: o.sftp_directory, placeholder: '/home/kullanici' }));
-  p.append(hint(tx('SFTP açık SSH bağlantısını kullanır. Dosyalar bu klasöre yüklenir; yerel dosyalar tarayıcının dosya seçicisiyle alınır.')));
+  p.append(hint(tx('SFTP açık SSH bağlantısını kullanır. Dosya ve klasörler bu konuma yüklenir.')));
   p = page('keepalive', tx('Bağlantıyı Canlı Tut'), 'connect', 'ssh');
   option(p, 'keepalive', tx('Keepalive aralığı (sn)'), number(o.keepalive, 0, 3600));
   option(p, 'keepalive_count', tx('Yanıtsız istek sınırı'), number(o.keepalive_count, 1, 20));

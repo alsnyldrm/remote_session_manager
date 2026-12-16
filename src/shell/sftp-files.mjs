@@ -22,7 +22,7 @@ export function sftpError(error, operation) {
   return new UserError(400, tx('SFTP sunucusu işlemi tamamlayamadı. Ayrıntılı hata bilgisi alınamadı.'));
 }
 
-function checkName(name) {
+export function checkName(name) {
   requireValue(typeof name === 'string' && name && name !== '.' && name !== '..' &&
     !/[\/\0\uFFFD]/.test(name), tx('Güvenli olmayan dosya adı nedeniyle işlem durduruldu.'));
 }
@@ -48,41 +48,72 @@ export async function removeSelection({ directory, items, call, confirm, elevate
   const detail = paths.slice(0, 10).map(display).join('\n') + (paths.length > 10 ? '\n…' : '');
   if (!await confirm?.(`${elevated ? '[sudo · root] ' : ''}${warning}\n${tx('Seçilen öğe sayısı')} · ${paths.length}`, detail)) return { cancelled: true };
   guard();
-  let removed = 0, current;
+  const removed = await walkSelection({
+    paths, items, call, progress, operation: 'remove', scope: 'all',
+    apply: (file, dir) => call(dir ? 'rmdir' : 'unlink', file),
+  });
+  return { removed };
+}
+
+export async function changePermissions({ source, mode, scope, call, progress }) {
+  requireValue(typeof mode === 'string' && /^[0-7]{3,4}$/.test(mode), tx('İzin üç veya dört sekizlik rakamdan oluşmalı.'));
+  requireValue(source.startsWith('/') && source !== '/' && !source.endsWith('/'), tx('Geçersiz dosya yolu.'));
+  checkName(path.posix.basename(source));
+  const attrs = await call('lstat', source);
+  requireValue(!attrs.isSymbolicLink(), tx('Sembolik bağlantının izinleri değiştirilemez.'));
+  const dir = attrs.isDirectory();
+  requireValue(dir ? ['self', 'folders', 'all'].includes(scope) : (scope === undefined || scope === 'self'),
+    tx('İzinlerin uygulanacağı kapsamı seçin.'));
+  const changed = await walkSelection({
+    paths: [source], items: [{ dir }], call, progress, operation: 'chmod', scope: scope ?? 'self',
+    apply: file => call('chmod', file, Number.parseInt(mode, 8)),
+  });
+  return { changed };
+}
+
+// Apply changes to children first so restrictive permissions do not block traversal.
+async function walkSelection({ paths, items, call, progress = () => {}, operation, scope, apply }) {
+  const changed = tx('Hedef değişti. Listeyi yenileyip yeniden seçin.');
+  const verify = async file => requireValue(await call('realpath', file) === file, changed, 409);
+  let completed = 0, current;
   async function visit(file, expectedDir) {
     current = file;
     const attrs = await call('lstat', file);
     const dir = !attrs.isSymbolicLink() && attrs.isDirectory();
     requireValue(dir === expectedDir, changed, 409);
-    if (dir) {
+    if (operation === 'chmod') {
+      requireValue(!attrs.isSymbolicLink(), changed, 409);
+      if (!dir && !attrs.isFile()) return;
+    }
+    if (dir && scope !== 'self') {
       await verify(file);
       const entries = await call('readdir', file);
       for (const entry of entries) {
+        current = file;
         if (entry.filename === '.' || entry.filename === '..') continue;
         checkName(entry.filename);
-        current = file;
+        if (operation === 'chmod' && (entry.attrs.isSymbolicLink() ||
+          (scope === 'folders' && !entry.attrs.isDirectory()))) continue;
         await visit(path.posix.join(file, entry.filename), entry.attrs.isDirectory() && !entry.attrs.isSymbolicLink());
       }
-      current = file;
-      await verify(file);
-      await call('rmdir', file);
-    } else {
-      await verify(path.posix.dirname(file));
-      await call('unlink', file);
     }
-    progress(++removed);
+    current = file;
+    await verify(dir || operation === 'chmod' ? file : path.posix.dirname(file));
+    await apply(file, dir);
+    progress(++completed);
   }
   try {
     for (const [i, file] of paths.entries()) {
       current = file;
-      await verify(directory);
+      await verify(path.posix.dirname(file));
       await visit(file, items[i].dir);
     }
-    return { removed };
+    return completed;
   } catch (error) {
-    const cause = sftpError(error, 'remove');
+    const cause = sftpError(error, operation);
     if (cause.status === 423) throw cause;
+    const label = operation === 'remove' ? tx('Daha önce silinen öğe sayısı') : tx('İzni değiştirilen öğe sayısı');
     throw new UserError(cause.status, `${cause.message} ${display(current)}` +
-      (removed ? `\n${tx('Daha önce silinen öğe sayısı')} · ${removed}` : ''));
+      (completed ? `\n${label} · ${completed}` : ''));
   }
 }

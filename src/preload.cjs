@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 function on(channel, handler) {
   if (typeof handler !== 'function') return () => {};
@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('desktop', Object.freeze({
   checkUpdates: () => ipcRenderer.invoke('rsm:update'),
   clipboard: () => ipcRenderer.invoke('rsm:clipboard'),
   terminal: (action, detail) => ipcRenderer.invoke('rsm:terminal',action,detail),
+  // Only native File objects can supply local paths. Never expose a path reader.
+  uploadDrop: (detail, files) => ipcRenderer.invoke('rsm:sftp-drop', detail,
+    Array.isArray(files) ? Array.from(files, file => webUtils.getPathForFile(file)) : []),
   external: (url) => ipcRenderer.invoke('rsm:external',url),
   onTerminal: (handler) => on('rsm:terminal-event',handler),
   rdp: (action, detail) => ipcRenderer.invoke('rsm:rdp', action, detail),
