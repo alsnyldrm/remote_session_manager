@@ -81,6 +81,14 @@ Sunucu modern imzalardan hiçbirini sunmuyorsa uygulama o bağlantıda `ssh-rsa`
 
 Web Shell'in ayrıntılı özellik karşılaştırması, aktarım adımları ve somut farkları [entegrasyon belgesindedir](docs/web-shell-integration.md). SSH özel anahtarları ve otomasyon sırları mevcut üç katmanlı .rsmcfg kasasına bağlıdır. SSH özelliklerindeki **Oturum Günlüğü** bölümünde kayıt hedefi, alt klasör, dosya adı ve uzantı ayarlanır. **Bağlantıda günlüğü başlat** etkinse bağlantı açılırken günlük başlar ve oturum kapanırken seçilen konuma otomatik yazılır. Düz metin için boş uzantı `.log`, **Şifreli kaydet** için `.rsmlog` kullanılır. SFTP'nin Yükle/İndir düğmeleri büyük dosyaları akışla taşır; sürükle-bırak 2 MiB ile sınırlıdır. Kurucu, eski kasa geçişi ve test sonuçları [1.4.0 doğrulama kaydındadır](docs/verification-1.4.0.md).
 
+### SFTP ile silme ve sudo modu
+
+**Sil** seçilen dosya ve klasörlerin uzak yollarını gösterir. **Kalıcı olarak sil** onayından sonra klasörler gizli dosyalar ve alt klasörlerle birlikte silinir. Sembolik bağlantının yalnızca kendisi kaldırılır. **Silmeyi durdur** kalan işlemleri durdurur. Silinenler geri alınamaz. Hata olursa işlem ilk hatada durur, ilgili yol ve varsa silinen öğe sayısı gösterilir. SFTP sunucusu ayrıntı vermediğinde kesin neden belirlenemez.
+
+SFTP normalde SSH kullanıcısıyla çalışır. Terminaldeki `sudo -i` bu yetkiyi değiştirmez. SFTP penceresinin sol altındaki **Sudo modu** düğmesini onayladığınızda aynı SSH bağlantısında ayrı bir kanal açılır. Sunucu isterse sudo parolanızı girin. Uygulama parolayı saklamaz. **Sudo açık · root** görünürken bu penceredeki düzenleme, aktarım ve silme dahil tüm uzak dosya işlemleri root yetkisiyle yapılır. Aynı düğmeyle normal hesaba dönebilirsiniz. Pencere veya SSH oturumu kapanınca ve kasa kilitlenince yetkili kanal kapanır.
+
+Sudo modu SSH komut çalıştırma izni, Linux/Unix sunucuda harici OpenSSH `sftp-server` ve bu programı root olarak çalıştırma yetkisi gerektirir. Parolasız sudo ve tek parola istemi desteklenir. Yalnızca `internal-sftp` sunan, zorunlu etkileşimli terminal veya çok aşamalı sudo doğrulaması isteyen sunucularda kullanılamaz. Sunucudaki yetki ayarları değiştirilmez.
+
 ## Güncelleme
 
 **Yardım → Güncelleme** herkese açık GitHub sürümlerini denetler. GitHub hesabı veya erişim anahtarı gerekmez. Aynı denetim açılışta ve saatte bir çalışır. Yeni sürümün imzalı değişiklikleri gösterilir. Onaydan sonra kurucu indirilir, bütünlüğü doğrulanır ve uygulama kapandıktan sonra Windows kurulumu başlar.

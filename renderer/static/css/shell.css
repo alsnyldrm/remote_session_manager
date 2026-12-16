@@ -54,6 +54,8 @@
 .sftp-bar { display: flex; gap: 4px; align-items: center; }
 .sftp-bar { flex-wrap: wrap; }
 .sftp-bar input { min-width: 100px; }
+.sftp-sudo { flex: none; white-space: nowrap; }
+.sftp-sudo[aria-pressed="true"] { color: var(--red); border-color: currentColor; font-weight: 700; }
 .sftp-edit-button { white-space: nowrap; }
 .sftp-bookmark-toggle.on .ico { fill: currentColor; }
 .sftp-row-star { margin-left: 7px; color: var(--primary); fill: currentColor; }

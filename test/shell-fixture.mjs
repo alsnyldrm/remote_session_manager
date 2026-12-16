@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import net from 'node:net';
+import { posix } from 'node:path';
 import ssh2 from 'ssh2';
 import { parsedPrivate } from '../src/shell/data.mjs';
 
@@ -9,7 +10,7 @@ export function fixtureKey() {
   return parsedPrivate(privateKey.export({ type: 'pkcs8', format: 'pem' }));
 }
 
-export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms,banner,shellReadyDelay=0,shellGreeting="",waitForKey=false}={}) {
+export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=false,hostKeyAlgorithms,banner,shellReadyDelay=0,shellGreeting="",waitForKey=false,exec}={}) {
   const sockets=new Set(),inputs=[],auth=[],sizes=[],files=new Map([['/note.txt',{data:Buffer.from('\uFEFFbir\r\niki\r\n'),mode:0o100640,uid:1000,gid:1000,mtime:1700000000}]]);
   const attrs=row=>({mode:row.mode,size:row.data?.length||0,uid:row.uid||1000,gid:row.gid||1000,atime:1700000000,mtime:row.mtime||1700000000});
   const server=new ssh2.Server({hostKeys:[{key}],algorithms:{serverHostKey:hostKeyAlgorithms},banner},client=>{
@@ -39,6 +40,7 @@ export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=fal
       });
       client.on('session',accept=>{
         const session=accept();session.on('pty',(accept,reject,info)=>{sizes.push([info.cols,info.rows]);accept();});session.on('window-change',(accept,reject,info)=>{sizes.push([info.cols,info.rows]);accept?.();});
+        if (exec) session.on('exec', (accept, reject, info) => exec(accept(), info.command));
         session.on('shell', accept => {
           const stream = accept();
           let ready = !shellReadyDelay && !waitForKey;
@@ -79,7 +81,7 @@ export async function sshFixture(t,{key=fixtureKey(),publicKey=null,keyboard=fal
           s.on('FSETSTAT',(id,h,a)=>{const row=find(h);if(!row)return error(id);const file=files.get(row.path);if(a.size!==undefined){const next=Buffer.alloc(a.size);file.data.copy(next);file.data=next;}ok(id);});
           s.on('SETSTAT',(id,p,a)=>{const row=files.get(p);if(!row)return error(id,code.NO_SUCH_FILE);if(a.mode!==undefined)row.mode=(row.mode&0o170000)|(a.mode&0o7777);ok(id);});
           s.on('OPENDIR',(id,p)=>handle(id,{directory:p,read:false}));
-          s.on('READDIR',(id,h)=>{const row=find(h);if(!row)return error(id);if(row.read)return s.status(id,code.EOF);row.read=true;s.name(id,[...files].map(([name,f])=>({filename:name.slice(1),longname:name,attrs:attrs(f)})));});
+          s.on('READDIR',(id,h)=>{const row=find(h);if(!row)return error(id);if(row.read)return s.status(id,code.EOF);row.read=true;s.name(id,[...files].filter(([name])=>posix.dirname(name)===row.directory).map(([name,f])=>({filename:posix.basename(name),longname:name,attrs:attrs(f)})));});
           s.on('RENAME',(id,a,b)=>{if(!files.has(a))return error(id,code.NO_SUCH_FILE);files.set(b,files.get(a));files.delete(a);ok(id);});
           s.on('REMOVE',(id,p)=>{files.delete(p);ok(id);});s.on('RMDIR',(id,p)=>{files.delete(p);ok(id);});
           s.on('MKDIR',(id,p)=>{files.set(p,{data:Buffer.alloc(0),mode:0o40755});ok(id);});

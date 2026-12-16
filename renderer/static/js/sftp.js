@@ -1,6 +1,6 @@
 import { tx } from './language.js';
 // SFTP dosya aktarım penceresi (Xftp benzeri) — açık terminal bağlantısını kullanır.
-import { api, post, terminal, state } from './api.js';
+import { terminal, state } from './api.js';
 import { el, icon, openDialog, showMenu, confirmDialog, formDialog, toast, fmtBytes, fmtDate } from './ui.js';
 import { sftpEditor } from './sftp-editor.js';
 import { sftpBookmarks } from './sftp-bookmarks.js';
@@ -8,6 +8,10 @@ import { sftpBookmarks } from './sftp-bookmarks.js';
 export function sftpWindow(tab) {
   if (!tab || !tab.tid) { toast(tx('SFTP için bağlı bir terminal sekmesi gerekli.'), 'warn'); return; }
   const tid = tab.tid;
+  const generation = state.terminalHandles.get(tid)?.generation;
+  let sudoId, busy = false, disposed = false;
+  const detail = () => ({ id: tid, generation, sudoId });
+  const request = (operation, params) => terminal('sftp', { ...detail(), operation, ...params });
   let cwd = '.';
   let entries = [];
   let selected = new Set();
@@ -17,15 +21,86 @@ export function sftpWindow(tab) {
   const bar = el('i');
   const progress = el('div', { class: 'progress', hidden: true }, bar);
   let transferId=null;
-  const cancelTransfer=el('button',{class:'btn sm',type:'button',hidden:true,onclick:()=>{if(transferId)terminal('cancel-transfer',{id:tid,generation:state.terminalHandles.get(tid)?.generation,transfer_id:transferId}).catch(error=>toast(error.message,'err'));}},tx('Aktarımı iptal et'));
+  const cancelTransfer=el('button',{class:'btn sm',type:'button',hidden:true,onclick:()=>{if(transferId)terminal('cancel-transfer',{...detail(),transfer_id:transferId}).catch(error=>toast(error.message,'err'));}},tx('Aktarımı iptal et'));
+  const stopRemoval = el('button', { class: 'btn sm', type: 'button', hidden: true }, tx('Silmeyi durdur'));
+  stopRemoval.addEventListener('click', async () => {
+    stopRemoval.disabled = true;
+    try { await terminal('cancel-transfer', { ...detail(), transfer_id: stopRemoval.dataset.id }); }
+    catch (error) { if (busy) toast(error.message, 'err'); }
+  });
   const stopProgress=window.desktop.onTerminal(event=>{
-    if(event.id!==tid||event.t!=='transfer')return;transferId=event.done?null:event.transfer_id;progress.hidden=event.done;cancelTransfer.hidden=event.done;
+    if (event.id !== tid || event.generation !== generation) return;
+    if (event.t === 'sftp-sudo-closed' && sudoId && event.sudoId === sudoId) {
+      setMode(undefined);
+      toast(tx('Sudo oturumu kapalı.'), 'warn');
+      void load('.');
+    }
+    if (event.t === 'sftp-removal' && busy) {
+      stopRemoval.dataset.id = event.transfer_id;
+      stopRemoval.hidden = false;
+      status.textContent = `${tx('Silinen öğe sayısı')} · ${event.removed}`;
+      return;
+    }
+    if (event.t !== 'transfer') return;
+    transferId=event.done?null:event.transfer_id;progress.hidden=event.done;cancelTransfer.hidden=event.done;
     bar.style.width=(event.total?Math.min(100,event.loaded/event.total*100):0)+'%';status.textContent=(event.cancelled?tx('İptal: '):event.direction==='upload'?tx('Yükleme: '):tx('İndirme: '))+event.name+' · '+fmtBytes(event.loaded)+' / '+fmtBytes(event.total);
   });
   const tableWrap = el('div', { class: 'table-wrap' });
   const bookmarks = sftpBookmarks(tid, openBookmark, () => draw());
   let loadSequence = 0;
   let loading = false;
+  const sudo = el('button', { class: 'btn sm sftp-sudo', type: 'button', 'aria-pressed': 'false' },
+    icon('shield', 'sm'), el('span', {}, tx('Sudo modu')));
+  function setMode(id) {
+    sudoId = id;
+    sudo.setAttribute('aria-pressed', String(!!id));
+    sudo.querySelector('span').textContent = id ? tx('Sudo açık · root') : tx('Sudo modu');
+    entries = [];
+    selected.clear();
+    draw();
+  }
+  function setBusy(value) {
+    busy = value;
+    body.querySelector('.sftp-bar').inert = value;
+    tableWrap.inert = value || loading;
+    sudo.disabled = value;
+    if (!value) status.textContent = `${entries.length}${tx(" öğe")}`;
+  }
+  const endSudo = id => terminal('sftp-sudo', { id: tid, generation, sudoId: id, enabled: false });
+  sudo.addEventListener('click', async () => {
+    if (busy || loading || transferId) return;
+    setBusy(true);
+    try {
+      if (sudoId) {
+        const oldId = sudoId;
+        setMode(undefined);
+        try { await endSudo(oldId); } finally { await load('.'); }
+        return;
+      }
+      if (!await confirmDialog(tx('Bu penceredeki dosya işlemleri root yetkisiyle yapılacak. Pencere kapandığında sudo modu sona erer.'),
+        { title: tx('SFTP sudo modu'), okLabel: tx('Sudo modunu aç'), danger: true })) return;
+      if (disposed) return;
+      status.textContent = tx('Sudo ile bağlanılıyor…');
+      const enable = password => terminal('sftp-sudo', { id: tid, generation, enabled: true, confirmed: true, password });
+      let result;
+      try { result = await enable(); }
+      catch (error) {
+        if (error.status !== 401 || disposed) throw error;
+        const answer = await formDialog({ title: tx('SFTP sudo modu'), icon: 'shield',
+          intro: tx('Sunucu sudo parolası istiyor. Parola kaydedilmez.'),
+          fields: [{ name: 'password', label: tx('Sudo parolası'), type: 'password' }],
+          okLabel: tx('Sudo modunu aç') });
+        if (!answer || disposed) return;
+        const pending = enable(answer.password);
+        answer.password = '';
+        result = await pending;
+      }
+      if (disposed) { await endSudo(result.sudoId); return; }
+      setMode(result.sudoId);
+      await load(cwd);
+    } catch (error) { if (!disposed) toast(error.message, 'err'); }
+    finally { setBusy(false); }
+  });
 
   const join = (name) => (cwd.endsWith('/') ? cwd + name : `${cwd}/${name}`);
   const parent = () => { const p = cwd.replace(/\/+$/, ''); const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
@@ -38,7 +113,7 @@ export function sftpWindow(tab) {
     bookmarks.setTarget(null, false);
     status.textContent = tx('Yükleniyor…');
     try {
-      const r = await api('GET', `/api/sftp/${tid}/list?path=${encodeURIComponent(path)}`);
+      const r = await request('list', { path });
       if (sequence !== loadSequence) return;
       cwd = r.path;
       entries = r.entries;
@@ -56,7 +131,7 @@ export function sftpWindow(tab) {
       pathInput.value = cwd;
       toast(e.message, 'err');
     } finally {
-      if (sequence === loadSequence) { loading = false;tableWrap.inert=false; updateBookmarkTarget(); }
+      if (sequence === loadSequence) { loading = false;tableWrap.inert=busy; updateBookmarkTarget(); }
     }
   }
 
@@ -111,7 +186,6 @@ export function sftpWindow(tab) {
     updateBookmarkTarget();
   }
 
-  const detail=()=>({id:tid,generation:state.terminalHandles.get(tid)?.generation});
   async function download(e){try{await terminal('download-local',{...detail(),path:join(e.name)});}catch(error){toast(error.message,'err');}}
   async function upload(files){
     try{progress.hidden=false;for(const file of files){status.textContent=tx('Yükleniyor: ')+file.name;await terminal('sftp',{...detail(),operation:'upload-bytes',path:join(file.name),bytes:new Uint8Array(await file.arrayBuffer())});}await load(cwd);}
@@ -119,7 +193,7 @@ export function sftpWindow(tab) {
   }
 
   const sel = () => entries.filter((e) => selected.has(e.name));
-  async function op(body) { await post(`/api/sftp/${tid}/op`, body); }
+  async function op(body) { await request('op', { body }); }
   const actions = {
     up: () => load(parent()),
     home: () => load('.'),
@@ -127,7 +201,9 @@ export function sftpWindow(tab) {
     edit: async () => {
       const files = sel();
       if (files.length !== 1 || files[0].dir) return toast(tx('Düzenlemek için tek bir dosya seçin.'), 'warn');
-      await sftpEditor(tid, join(files[0].name), () => load(cwd));
+      const scope = detail();
+      const text = (method, path, body) => terminal('sftp', { ...scope, operation: 'text', method, path, body });
+      await sftpEditor(text, join(files[0].name), () => load(cwd), !!scope.sudoId);
     },
     mkdir: async () => { const v = await formDialog({ title: tx('Yeni Klasör'), fields: [{ name: 'n', label: tx('Klasör adı') }] }); if (v?.n) { await op({ op: 'mkdir', path: join(v.n) }); load(cwd); } },
     touch: async () => { const v = await formDialog({ title: tx('Yeni Dosya'), fields: [{ name: 'n', label: tx('Dosya adı') }] }); if (v?.n) { await op({ op: 'touch', path: join(v.n) }); load(cwd); } },
@@ -145,10 +221,24 @@ export function sftpWindow(tab) {
       if (v?.m) { await op({ op: 'chmod', path: join(e.name), mode: v.m }); load(cwd); }
     },
     remove: async () => {
-      const s = sel(); if (!s.length) return toast(tx('Silinecek öğe seçin.'), 'warn');
-      if (!(await confirmDialog(`${s.length}${tx(" öğe kalıcı olarak silinsin mi?\n")}${s.map((e) => e.name).join('\n')}`, { danger: true, okLabel: tx('Sil') }))) return;
-      for (const e of s) await op({ op: e.dir ? 'rmdir' : 'delete', path: join(e.name) });
-      load(cwd);
+      if (busy || loading || transferId) return;
+      const items = sel().map(({ name, dir }) => ({ name, dir }));
+      if (!items.length) return toast(tx('Silinecek öğe seçin.'), 'warn');
+      setBusy(true);
+      status.textContent = tx('Siliniyor…');
+      try {
+        const result = await request('remove', { path: cwd, items });
+        if (!result.cancelled) {
+          selected.clear();
+          toast(`${tx('Silinen öğe sayısı')} · ${result.removed}`, 'ok');
+        }
+      } catch (error) { toast(error.message, 'err', 8500); }
+      finally {
+        stopRemoval.hidden = true;
+        stopRemoval.disabled = false;
+        if (!disposed) await load(cwd);
+        setBusy(false);
+      }
     },
   };
   const b = (ic, title, fn) => { const x = el('button', { class: 'tb-btn', title }, icon(ic)); x.addEventListener('click', () => Promise.resolve(fn()).catch((e) => toast(e.message, 'err'))); return x; };
@@ -164,7 +254,14 @@ export function sftpWindow(tab) {
       el('button', { class: 'tb-btn sftp-edit-button', title: tx('Editör ile aç'), type: 'button', onclick: () => actions.edit().catch((e) => toast(e.message, 'err')) }, icon('edit'), tx('Editör ile aç')),
       b('edit', tx('Yeniden adlandır'), actions.rename), b('shield', tx('İzinler (chmod)'), actions.chmod), b('trash', tx('Sil'), actions.remove)),
     tableWrap,
-    el('div', { class: 'sftp-status' }, status, progress,cancelTransfer, el('span', { class: 'hint' }, tx('Dosyaları buraya sürükleyip bırakarak yükleyebilirsiniz.'))));
-  openDialog({ title: `SFTP — ${tab.info?.username || ''}@${tab.info?.host || tab.title}`, icon: 'sftp', width: 980, body, onClose: () => {bookmarks.dispose();stopProgress();} });
+    el('div', { class: 'sftp-status' }, sudo, status, stopRemoval, progress,cancelTransfer, el('span', { class: 'hint' }, tx('Dosyaları buraya sürükleyip bırakarak yükleyebilirsiniz.'))));
+  openDialog({ title: `SFTP — ${tab.info?.username || ''}@${tab.info?.host || tab.title}`, icon: 'sftp', width: 980, body, beforeClose: () => !busy,
+    onClose: () => {
+      disposed = true;
+      ++loadSequence;
+      bookmarks.dispose();
+      stopProgress();
+      if (sudoId) void endSudo(sudoId).catch(() => {});
+    } });
   load(tab.session?.options?.sftp_directory || '.');
 }

@@ -1,3 +1,5 @@
+import { sudoSftp } from './sftp-sudo.mjs';
+import { removeSelection, sftpError } from './sftp-files.mjs';
 import { tx } from '../../renderer/static/js/language.js';
 import { createHash, randomUUID } from 'node:crypto';
 import net from 'node:net';
@@ -114,9 +116,14 @@ export class TerminalSessions {
       return {ok:true};
     }
     if(action==='cancel-transfer'){const task=r.transfers?.get(body.transfer_id);requireValue(task,tx('Aktarım sona erdi.'),404);task.abort();return {ok:true};}
-    if(action==='upload-local')return this.uploadLocal(r,body);
-    if(action==='download-local')return this.downloadLocal(r,body);
-    if(action==='sftp')return this.sftpRequest(r,body);
+    if (action === 'sftp-sudo') return this.toggleSudo(r, body);
+    if (['upload-local', 'download-local', 'sftp'].includes(action)) {
+      try {
+        if (action === 'upload-local') return await this.uploadLocal(r, body);
+        if (action === 'download-local') return await this.downloadLocal(r, body);
+        return await this.sftpRequest(r, body);
+      } catch (error) { throw sftpError(error, body.operation); }
+    }
     throw new UserError(404,tx('Terminal işlemi bulunamadı.'));
   }
   authorizeLog(r, buffer = false) {
@@ -559,7 +566,67 @@ export class TerminalSessions {
       }else{const bound=await callback(r.client,'forwardIn','127.0.0.1',rule.listen_port);r.remoteForwards.push({...rule,bound});this.event(r,{t:'status',msg:tx('Uzak tünel: 127.0.0.1:')+bound+' → '+rule.host+':'+rule.port});}
     }
   }
-  async sftp(r){requireValue(r.conn.protocol==='ssh'&&r.status==='connected',tx('SFTP için bağlı SSH oturumu gerekir.'));if(!r.sftpPromise)r.sftpPromise=callback(r.client,'sftp').then(s=>{s.on('error',()=>{});return s;}).catch(err=>{r.sftpPromise=null;throw err;});const s=await r.sftpPromise;this.guard(r);return s;}
+  async toggleSudo(r, body) {
+    requireValue(r.conn.protocol === 'ssh' && r.status === 'connected', tx('SFTP için bağlı SSH oturumu gerekir.'));
+    if (body.enabled === false) {
+      this.guardSftp(r, body.sudoId);
+      requireValue(body.sudoId, tx('Sudo oturumu kapalı.'));
+      r.sudo.controller.abort();
+      return { enabled: false };
+    }
+    requireValue(body.enabled === true && body.confirmed === true, tx('Sudo modu için açık onay gerekir.'));
+    requireValue(!r.sudo, tx('Bu SSH bağlantısında başka bir SFTP sudo oturumu açık.'), 409);
+    const entry = r.sudo = { id: randomUUID(), controller: new AbortController() };
+    const signal = AbortSignal.any([r.controller.signal, entry.controller.signal]);
+    const release = () => {
+      if (r.sudo !== entry) return;
+      delete r.sudo;
+      if (entry.channel) {
+        this.event(r, { t: 'sftp-sudo-closed', sudoId: entry.id });
+        void this.service.store.audit('sftp.sudo_closed').catch(() => {});
+      }
+    };
+    try {
+      const pending = sudoSftp(r.client, body.password, signal);
+      delete body.password;
+      const channel = await pending;
+      this.guard(r);
+      requireValue(channel.readable, tx('Sudo oturumu kapalı.'), 409);
+      entry.channel = channel;
+      channel.once('close', release);
+      void this.service.store.audit('sftp.sudo_opened').catch(() => {});
+      return { enabled: true, sudoId: entry.id };
+    } catch (error) {
+      entry.controller.abort();
+      release();
+      throw error;
+    }
+  }
+  guardSftp(r, sudoId) {
+    this.guard(r);
+    if (sudoId !== undefined) {
+      requireValue(typeof sudoId === 'string' && r.sudo?.id === sudoId && r.sudo.channel?.readable,
+        tx('Sudo oturumu kapalı.'), 409);
+    }
+  }
+  async sftp(r, sudoId) {
+    requireValue(r.conn.protocol === 'ssh' && r.status === 'connected', tx('SFTP için bağlı SSH oturumu gerekir.'));
+    this.guardSftp(r, sudoId);
+    if (sudoId !== undefined) return r.sudo.channel;
+    if (!r.sftpPromise) {
+      r.sftpPromise = callback(r.client, 'sftp').then(s => {
+        s.on('error', () => {});
+        s.once('close', () => { r.sftpPromise = null; });
+        return s;
+      }).catch(() => {
+        r.sftpPromise = null;
+        throw new UserError(400, tx('SFTP kanalı açılamadı. Sunucuda SFTP desteğini kontrol edin.'));
+      });
+    }
+    const s = await r.sftpPromise;
+    this.guard(r);
+    return s;
+  }
   async readText(r,s,file){
     const meta=await callback(s,'stat',file);this.guard(r);requireValue(meta.isFile()&&meta.size<=MAX_TEXT,tx('En fazla 2 MiB metin dosyası açılabilir.'));
     const chunks=[];let size=0;const reader=s.createReadStream(file);reader.on('error',()=>{});const closed=new Promise(resolve=>reader.once('close',resolve));
@@ -567,39 +634,72 @@ export class TerminalSessions {
     try{requireValue(!bytes.includes(0),tx('İkili dosya metin düzenleyicide açılamaz.'));const bom=bytes[0]===239&&bytes[1]===187&&bytes[2]===191;let content;try{content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw new UserError(400,tx('Dosya UTF-8 metin değil.'));}return {content,bom,revision:createHash('sha256').update(bytes).digest('hex')};}finally{bytes.fill(0);}
   }
   async sftpRequest(r,body){
-    const s=await this.sftp(r),file=remotePath(body.path||'.');this.guard(r);
-    try{
-      if(body.operation==='list'){const canonical=await callback(s,'realpath',file);const rows=await callback(s,'readdir',canonical);this.guard(r);return {path:canonical,entries:rows.filter(e=>!['.','..'].includes(e.filename)).map(e=>({name:e.filename,dir:e.attrs.isDirectory(),link:e.attrs.isSymbolicLink(),size:e.attrs.size,mtime:new Date(e.attrs.mtime*1000).toISOString(),perm:(e.attrs.mode&0o7777).toString(8),uid:e.attrs.uid,gid:e.attrs.gid})).sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name,'tr'))};}
-      if(body.operation==='text'&&body.method==='GET')return await this.readText(r,s,file);
-      if(body.operation==='text'&&body.method==='PUT'){
-        const b=body.body||{};text(b.content,MAX_TEXT);requireValue(['lf','crlf','cr'].includes(b.newline),tx('Satır sonu biçimi geçersiz.'));requireValue(b.revision===null||(typeof b.revision==='string'&&/^[a-f0-9]{64}$/.test(b.revision)),tx('Dosya sürümü geçersiz.'));
-        if(b.revision!==null){const current=await this.readText(r,s,file);requireValue(current.revision===b.revision,tx('Dosya uzakta değişti. Yeniden açın; değişiklikleriniz korunuyor.'),409);}
-        const nl=b.newline==='crlf'?'\r\n':b.newline==='cr'?'\r':'\n';const output=Buffer.from((b.bom?'\uFEFF':'')+b.content.replace(/\r\n?|\n/g,nl),'utf8');requireValue(output.length<=MAX_TEXT,tx('Dosya en fazla 2 MiB olabilir.'));
-        const handle=await callback(s,'open',file,b.revision===null?'wx':'r+');try{this.guard(r);let offset=0;while(offset<output.length){this.guard(r);const length=Math.min(32768,output.length-offset);await callback(s,'write',handle,output,offset,length,offset);offset+=length;}await callback(s,'fsetstat',handle,{size:output.length});this.guard(r);return {revision:createHash('sha256').update(output).digest('hex')};}finally{output.fill(0);await callback(s,'close',handle).catch(()=>{});}
+    const s=await this.sftp(r,body.sudoId),file=remotePath(body.path||'.');
+    const guard = () => this.guardSftp(r, body.sudoId);
+    guard();
+    if (body.operation === 'remove') {
+      const controller = new AbortController(), transfer_id = randomUUID();
+      const check = () => {
+        guard();
+        requireValue(!controller.signal.aborted, tx('Silme durduruldu.'), 409);
+      };
+      let last = 0;
+      r.transfers ??= new Map();
+      r.transfers.set(transfer_id, controller);
+      try {
+        const result = await removeSelection({
+          directory: body.path, items: body.items, elevated: !!body.sudoId, guard: check,
+          confirm: this.dialogs.confirmRemoval,
+          call: async (method, target) => {
+            check();
+            const value = await callback(s, method, target);
+            guard();
+            return value;
+          },
+          progress: removed => {
+            if (Date.now() - last < 200) return;
+            last = Date.now();
+            this.event(r, { t: 'sftp-removal', transfer_id, removed });
+          },
+        });
+        if (result.removed) void this.service.store.audit('sftp.removed').catch(() => {});
+        return result;
+      } catch (error) {
+        guard();
+        void this.service.store.audit(controller.signal.aborted ? 'sftp.removal_stopped' : 'sftp.removal_failed').catch(() => {});
+        throw error;
+      } finally { r.transfers.delete(transfer_id); }
+    }
+    if(body.operation==='list'){const canonical=await callback(s,'realpath',file);const rows=await callback(s,'readdir',canonical);guard();return {path:canonical,entries:rows.filter(e=>!['.','..'].includes(e.filename)).map(e=>({name:e.filename,dir:e.attrs.isDirectory(),link:e.attrs.isSymbolicLink(),size:e.attrs.size,mtime:new Date(e.attrs.mtime*1000).toISOString(),perm:(e.attrs.mode&0o7777).toString(8),uid:e.attrs.uid,gid:e.attrs.gid})).sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name,'tr'))};}
+    if(body.operation==='text'&&body.method==='GET')return await this.readText(r,s,file);
+    if(body.operation==='text'&&body.method==='PUT'){
+      const b=body.body||{};text(b.content,MAX_TEXT);requireValue(['lf','crlf','cr'].includes(b.newline),tx('Satır sonu biçimi geçersiz.'));requireValue(b.revision===null||(typeof b.revision==='string'&&/^[a-f0-9]{64}$/.test(b.revision)),tx('Dosya sürümü geçersiz.'));
+      if(b.revision!==null){const current=await this.readText(r,s,file);requireValue(current.revision===b.revision,tx('Dosya uzakta değişti. Yeniden açın; değişiklikleriniz korunuyor.'),409);}
+      const nl=b.newline==='crlf'?'\r\n':b.newline==='cr'?'\r':'\n';const output=Buffer.from((b.bom?'\uFEFF':'')+b.content.replace(/\r\n?|\n/g,nl),'utf8');requireValue(output.length<=MAX_TEXT,tx('Dosya en fazla 2 MiB olabilir.'));
+      const handle=await callback(s,'open',file,b.revision===null?'wx':'r+');try{guard();let offset=0;while(offset<output.length){guard();const length=Math.min(32768,output.length-offset);await callback(s,'write',handle,output,offset,length,offset);offset+=length;}await callback(s,'fsetstat',handle,{size:output.length});guard();return {revision:createHash('sha256').update(output).digest('hex')};}finally{output.fill(0);await callback(s,'close',handle).catch(()=>{});}
+    }
+    if(body.operation==='bookmarks'){
+      const endpoint=JSON.stringify([r.conn.host,r.conn.port,r.conn.credentials.username||'']);
+      if(body.method==='PUT'){
+        const b=body.body||{};const target=remotePath(b.path);requireValue(typeof b.starred==='boolean'&&(!b.kind||['file','directory'].includes(b.kind)),tx('Yer imi geçersiz.'));
+        await this.service.terminalSave(r.token,draft=>{const a=shellSpace(draft.space).bookmarks;const index=a.findIndex(x=>x.endpoint===endpoint&&x.path===target);if(b.starred&&index<0){requireValue(a.length<5000,tx('Yer imi sınırı aşıldı.'));a.push({id:randomUUID(),endpoint,path:target,kind:b.kind||'directory'});}else if(!b.starred&&index>=0)a.splice(index,1);},'ssh.bookmark_updated');
       }
-      if(body.operation==='bookmarks'){
-        const endpoint=JSON.stringify([r.conn.host,r.conn.port,r.conn.credentials.username||'']);
-        if(body.method==='PUT'){
-          const b=body.body||{};const target=remotePath(b.path);requireValue(typeof b.starred==='boolean'&&(!b.kind||['file','directory'].includes(b.kind)),tx('Yer imi geçersiz.'));
-          await this.service.terminalSave(r.token,draft=>{const a=shellSpace(draft.space).bookmarks;const index=a.findIndex(x=>x.endpoint===endpoint&&x.path===target);if(b.starred&&index<0){requireValue(a.length<5000,tx('Yer imi sınırı aşıldı.'));a.push({id:randomUUID(),endpoint,path:target,kind:b.kind||'directory'});}else if(!b.starred&&index>=0)a.splice(index,1);},'ssh.bookmark_updated');
-        }
-        this.guard(r);return {server:[r.conn.host,r.conn.port,r.conn.credentials.username||''],bookmarks:shellSpace(this.service.doc.space).bookmarks.filter(x=>x.endpoint===endpoint).map(({path,kind})=>({path,kind}))};
-      }
-      if(body.operation==='op'){
-        const b=body.body||{},source=remotePath(b.path);if(b.op==='mkdir')await callback(s,'mkdir',source);
-        else if(b.op==='touch'){const h=await callback(s,'open',source,'wx');await callback(s,'close',h);}
-        else if(b.op==='rename'){const target=remotePath(b.target);let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw err;}requireValue(!exists,tx('Hedef zaten var; farklı bir ad seçin.'),409);await callback(s,'rename',source,target);}
-        else if(b.op==='chmod'){requireValue(typeof b.mode==='string'&&/^[0-7]{3,4}$/.test(b.mode),tx('İzin üç veya dört sekizlik rakamdan oluşmalı.'));await callback(s,'chmod',source,Number.parseInt(b.mode,8));}
-        else if(b.op==='delete')await callback(s,'unlink',source);else if(b.op==='rmdir')await callback(s,'rmdir',source);else throw new UserError(400,tx('Dosya işlemi geçersiz.'));this.guard(r);return {ok:true};
-      }
-      if(body.operation==='upload-bytes'){
-        const bytes=body.bytes;requireValue(bytes instanceof Uint8Array&&bytes.length<=MAX_TEXT,tx('Sürükle-bırak dosyası en fazla 2 MiB olabilir. Büyük dosyalar için Yükle düğmesini kullanın.'));
-        let exists=false;try{await callback(s,'lstat',file);exists=true;}catch(err){if(err.code!==2)throw err;}
-        if(exists){requireValue(await this.dialogs.confirm?.(tx('Uzak dosyanın üzerine yazılsın mı?')), tx('Yükleme iptal edildi.'));this.guard(r);}
-        const stream=s.createWriteStream(file,{flags:exists?'w':'wx'});await this.streamTransfer(r,Readable.from([Buffer.from(bytes)]),stream,{name:path.posix.basename(file),total:bytes.length,direction:'upload'});this.guard(r);return {ok:true};
-      }
-      throw new UserError(404,tx('SFTP işlemi bulunamadı.'));
-    }catch(err){if(err instanceof UserError)throw err;throw new UserError(err.code===2?404:400,err.code===2?tx('Uzak dosya bulunamadı.'):tx('SFTP işlemi tamamlanamadı. Dosya yolunu ve izinleri kontrol edin.'));}
+      guard();return {server:[r.conn.host,r.conn.port,r.conn.credentials.username||''],bookmarks:shellSpace(this.service.doc.space).bookmarks.filter(x=>x.endpoint===endpoint).map(({path,kind})=>({path,kind}))};
+    }
+    if(body.operation==='op'){
+      const b=body.body||{},source=remotePath(b.path);if(b.op==='mkdir')await callback(s,'mkdir',source);
+      else if(b.op==='touch'){const h=await callback(s,'open',source,'wx');await callback(s,'close',h);}
+      else if(b.op==='rename'){const target=remotePath(b.target);let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw err;}requireValue(!exists,tx('Hedef zaten var; farklı bir ad seçin.'),409);await callback(s,'rename',source,target);}
+      else if(b.op==='chmod'){requireValue(typeof b.mode==='string'&&/^[0-7]{3,4}$/.test(b.mode),tx('İzin üç veya dört sekizlik rakamdan oluşmalı.'));await callback(s,'chmod',source,Number.parseInt(b.mode,8));}
+      else throw new UserError(400,tx('Dosya işlemi geçersiz.'));guard();return {ok:true};
+    }
+    if(body.operation==='upload-bytes'){
+      const bytes=body.bytes;requireValue(bytes instanceof Uint8Array&&bytes.length<=MAX_TEXT,tx('Sürükle-bırak dosyası en fazla 2 MiB olabilir. Büyük dosyalar için Yükle düğmesini kullanın.'));
+      let exists=false;try{await callback(s,'lstat',file);exists=true;}catch(err){if(err.code!==2)throw err;}
+      if(exists){requireValue(await this.dialogs.confirm?.(tx('Uzak dosyanın üzerine yazılsın mı?')), tx('Yükleme iptal edildi.'));guard();}
+      const stream=s.createWriteStream(file,{flags:exists?'w':'wx'});await this.streamTransfer(r,Readable.from([Buffer.from(bytes)]),stream,{name:path.posix.basename(file),total:bytes.length,direction:'upload'});guard();return {ok:true};
+    }
+    throw new UserError(404,tx('SFTP işlemi bulunamadı.'));
   }
   async streamTransfer(r,input,output,info){
     this.guard(r);const transfer_id=randomUUID(),controller=new AbortController();r.transfers??=new Map();r.transfers.set(transfer_id,controller);let loaded=0,last=0;
@@ -611,14 +711,14 @@ export class TerminalSessions {
   }
   async uploadLocal(r,body){
     const directory=remotePath(body.path||'.'),files=await this.dialogs.openMany?.();if(!files)return null;
-    const s=await this.sftp(r);for(const file of files){this.guard(r);const info=await stat(file);requireValue(info.isFile(),tx('Yalnız dosya yüklenebilir.'));const target=path.posix.join(directory,path.basename(file));
-      let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw sshError(err);}
+    const s=await this.sftp(r,body.sudoId);for(const file of files){this.guard(r);const info=await stat(file);requireValue(info.isFile(),tx('Yalnız dosya yüklenebilir.'));const target=path.posix.join(directory,path.basename(file));
+      let exists=false;try{await callback(s,'lstat',target);exists=true;}catch(err){if(err.code!==2)throw err;}
       if(exists){const accept=await this.dialogs.confirm?.(tx('Uzak dosyanın üzerine yazılsın mı?'));this.guard(r);if(!accept)continue;}
       const input=createReadStream(file),output=s.createWriteStream(target,{flags:exists?'w':'wx'});await this.streamTransfer(r,input,output,{name:path.basename(file),total:info.size,direction:'upload'});this.guard(r);
     }return {ok:true};
   }
   async downloadLocal(r,body){
-    const remote=remotePath(body.path),file=await this.dialogs.save?.(path.posix.basename(remote),[]);if(!file)return null;const s=await this.sftp(r);this.guard(r);
+    const remote=remotePath(body.path),file=await this.dialogs.save?.(path.posix.basename(remote),[]);if(!file)return null;const s=await this.sftp(r,body.sudoId);this.guard(r);
     const temporary=file+'.'+randomUUID()+'.part';let handle;try{handle=await open(temporary,'wx',0o600);const stream=handle.createWriteStream();const meta=await callback(s,'stat',remote);await this.streamTransfer(r,s.createReadStream(remote),stream,{name:path.posix.basename(remote),total:meta.size,direction:'download'});this.guard(r);const {rename}=await import('node:fs/promises');await rename(temporary,file);return {ok:true};}finally{await handle?.close().catch(()=>{});await rm(temporary,{force:true});}
   }
   async preview(token,body){

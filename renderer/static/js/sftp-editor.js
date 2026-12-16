@@ -1,11 +1,9 @@
 import { tx } from './language.js';
 // Uzak metin yalnız bu pencerenin belleğinde tutulur; tarayıcı deposuna yazılmaz.
-import { api } from './api.js';
 import { el, openDialog, formDialog, confirmDialog, toast } from './ui.js';
 
-export async function sftpEditor(tid, initialPath, onSaved) {
-  const endpoint = (path) => `/api/sftp/${tid}/text?path=${encodeURIComponent(path)}`;
-  const initial = await api('GET', endpoint(initialPath));
+export async function sftpEditor(request, initialPath, onSaved, elevated = false) {
+  const initial = await request('GET', initialPath);
   let path = initialPath, revision = initial.revision;
   let original = initial.content.replace(/\r\n?/g, '\n');
   const newline = initial.content.includes('\r\n') ? 'crlf' : initial.content.includes('\r') ? 'cr' : 'lf';
@@ -28,7 +26,7 @@ export async function sftpEditor(tid, initialPath, onSaved) {
 
   function update() {
     savedLabel.textContent = busy ? tx('Kaydediliyor…') : dirty() ? tx('Kaydedilmemiş değişiklikler') : tx('Kaydedildi');
-    dialog.el.querySelector('.dlg-title > span').textContent = `${dirty() ? '* ' : ''}${path.split('/').pop()}${tx(" — Editör")}`;
+    dialog.el.querySelector('.dlg-title > span').textContent = `${elevated ? '[sudo · root] ' : ''}${dirty() ? '* ' : ''}${path.split('/').pop()}${tx(" — Editör")}`;
     const prefix = text.value.slice(0, text.selectionStart);
     const lines = prefix.split('\n');
     position.textContent = `${tx("Satır ")}${lines.length}${tx(", Sütun ")}${lines.at(-1).length + 1}`;
@@ -50,7 +48,7 @@ export async function sftpEditor(tid, initialPath, onSaved) {
         if (target !== path) {
           expected = null;
           try {
-            const existing = await api('GET', endpoint(target));
+            const existing = await request('GET', target);
             if (!(await confirmDialog(`“${target}${tx("” zaten var. Üzerine yazılsın mı?")}`, { title: tx('Farklı Kaydet'), okLabel: tx('Üzerine yaz'), danger: true }))) return false;
             expected = existing.revision;
           } catch (error) {
@@ -61,7 +59,7 @@ export async function sftpEditor(tid, initialPath, onSaved) {
         }
       }
       const snapshot = text.value;
-      const result = await api('PUT', endpoint(target), { content: snapshot, revision: expected, bom: initial.bom, newline });
+      const result = await request('PUT', target, { content: snapshot, revision: expected, bom: initial.bom, newline });
       original = snapshot; path = target; revision = result.revision;
       pathLabel.textContent = path;
       pathLabel.title = path;
