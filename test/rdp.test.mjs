@@ -128,22 +128,23 @@ test('Electron, RSA şifrelemeye öncelik veren sunucuda imzalama sertifikasıyl
   });
 
 async function handshake(socket, reader, requested = 1, refreshSupport = false, cardChannel = 0, displayChannel = 0, cardLogon = false, clipboardChannel = 0,
-  { connect = null, audioChannel = 0 } = {}) {
+  { connect = null, audioChannel = 0, gfx = false } = {}) {
   connect ??= (await reader.frame()).data;
   assert.equal(connect.subarray(3, 5).toString('hex'), '7f65');
   if (cardChannel) assert.ok(connect.includes(concat(Buffer.from('rdpdr\0\0\0'), le32(0x80800000))));
+  if (!displayChannel && connect.includes(Buffer.from('drdynvc\0'))) displayChannel = 1015;
   if (displayChannel) assert.ok(connect.includes(concat(Buffer.from('drdynvc\0'), le32(0xc0800000))));
   if (clipboardChannel) assert.ok(connect.includes(Buffer.from('cliprdr\0')));
   if (audioChannel) assert.ok(connect.includes(Buffer.from('rdpsnd\0')));
   const ids = [cardChannel, clipboardChannel, audioChannel, displayChannel].filter(Boolean);
   const channels = le16(CHANNEL_ID, ids.length, ...ids, ...(ids.length % 2 ? [0] : []));
-  const fields = concat(BLOCK(0x0c01, le32(0x80004, requested)), BLOCK(0x0c02, le32(0, 0)), BLOCK(0x0c03, channels));
+  const fields = concat(BLOCK(0x0c01, le32(0x80004, requested)), BLOCK(0x0c02, le32(0, 0)), BLOCK(0x0c03, channels), gfx ? BLOCK(0x0c04, le16(1018)) : Buffer.alloc(0));
   const gcc = concat(Buffer.from('000500147c00012a14760a01010001c0004d63446e', 'hex'), bytes(fields.length), fields);
   socket.write(x224(tlv(bytes(0x7f, 0x66), bytes(0x0a, 1, 0, 2, 1, 0, 0x30, 0), tlv(4, gcc))));
   assert.equal((await reader.frame()).data[3], 4);
   assert.equal((await reader.frame()).data[3], 0x28);
   socket.write(x224(concat(bytes(0x2e, 0), be16(TEST_USER - 1001))));
-  for (const id of [TEST_USER, CHANNEL_ID, ...ids]) {
+  for (const id of [TEST_USER, CHANNEL_ID, ...(gfx ? [1018] : []), ...ids]) {
     const { data } = await reader.frame();
     assert.equal(data[3], 0x38);
     assert.equal(data.readUInt16BE(6), id);
@@ -158,12 +159,16 @@ async function handshake(socket, reader, requested = 1, refreshSupport = false, 
     assert.deepEqual(info.subarray(12, 18), Buffer.alloc(6));
   }
   sendGlobal(socket, concat(le16(0x80, 0x1234), bytes(0xff, 3), le16(16), le32(7, 2), le16(4, 0)));
-  await activateDesktop(socket, reader, 640, 480, refreshSupport);
-  paintDesktop(socket);
+  if (gfx) {
+    sendGlobal(socket, concat(le32(0x1000), bytes(6, 0), le16(42, 0x1001)), 1018);
+    assert.deepEqual(mcsPayload((await reader.frame()).data, 1018), concat(le32(0x2000), bytes(6, 1), le16(42, 0)));
+  }
+  await activateDesktop(socket, reader, 640, 480, refreshSupport, false, gfx ? 16 : 24);
+  if (!gfx) paintDesktop(socket);
 }
 
-async function activateDesktop(socket, reader, width, height, refreshSupport = false, fastPointer = false) {
-  const caps = [BLOCK(2, le16(24, 1, 1, 1, width, height))];
+async function activateDesktop(socket, reader, width, height, refreshSupport = false, fastPointer = false, depth = 24) {
+  const caps = [BLOCK(2, le16(depth, 1, 1, 1, width, height))];
   if (fastPointer) caps.push(BLOCK(13, concat(le16(0x0125, 0), Buffer.alloc(80))));
   if (refreshSupport) caps.unshift(BLOCK(1, concat(le16(1, 3, 0x0200, 0, 0, 0x0401, 0, 0, 0), bytes(1, 0))));
   const combined = concat(le16(caps.length, 0), ...caps);
@@ -1347,4 +1352,52 @@ test('RDP ses kanalı PCM biçimini seçer ve dalga verisinin alındığını do
   audio.receive(concat(bytes(2, 0), le16(16, 124, 0), bytes(43, 0, 0, 0), pcm.subarray(0, 4)));
   audio.receive(concat(le32(0), pcm.subarray(4)));
   assert.deepEqual(played.at(-1).data, pcm);
+});
+
+test('RDPEGFX sabit boyutta 16 bit klasik oturumda bile 256 ayrı kırmızı tonunu korur', { timeout: 10000 }, async t => {
+  const channel = 1007;
+  let ack = false;
+  const remote = await endpoint(t, async (socket, reader) => {
+    const connect = (await reader.frame()).data;
+    const core = connect.indexOf(Buffer.from('01c0ea00', 'hex'));
+    assert.equal(connect.readUInt16LE(core + 144) & 0x1a2, 0x1a2);
+    assert.equal(connect[core + 210], 7);
+    assert.ok(connect.includes(BLOCK(0xc006, le32(0))));
+    await handshake(socket, reader, 1, false, 0, channel, false, 0, { connect, gfx: true });
+    assert.equal(sharePayload((await reader.frame()).data).type, 0x1c);
+    const send = data => sendGlobal(socket, concat(le32(data.length, 3), data), channel);
+    const receive = async () => mcsPayload((await reader.frame()).data, channel).subarray(8);
+    send(concat(bytes(0x50, 0, 3, 0), Buffer.alloc(8)));
+    assert.deepEqual(await receive(), bytes(0x50, 0, 3, 0));
+    send(concat(bytes(0x10, 7), Buffer.from('Microsoft::Windows::RDS::Graphics\0')));
+    assert.deepEqual(await receive(), concat(bytes(0x10, 7), le32(0)));
+    const cmd = (id, ...parts) => {
+      const body = concat(...parts);
+      return concat(le16(id, 0), le32(body.length + 8), body);
+    };
+    assert.deepEqual(await receive(), concat(bytes(0x30, 7), cmd(18, le16(1), le32(0x80004, 4, 1))));
+    const gradient = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+    const image = concat(bytes(0x20), gradient, Buffer.alloc(256, 31), Buffer.alloc(256, 99));
+    const payload = concat(bytes(0xe0, 4), cmd(19, le32(0x80004, 4, 1)),
+      cmd(14, le32(640, 480, 1, 0, 0, 639, 479, 1), Buffer.alloc(300)),
+      cmd(9, le16(1, 640, 480), bytes(32)), cmd(15, le16(1, 0), le32(0, 0)),
+      cmd(11, le32(0, 123)), cmd(1, le16(1, 10), bytes(32), le16(0, 0, 256, 1), le32(image.length), image),
+      cmd(12, le32(123)));
+    send(concat(bytes(0x24, 7), le16(payload.length), payload.subarray(0, 400)));
+    send(concat(bytes(0x30, 7), payload.subarray(400)));
+    assert.deepEqual(await receive(), concat(bytes(0x30, 7), cmd(13, le32(0, 123, 1))));
+    ack = true;
+  });
+  const { sessions, body, calls, config } = manager(t, remote, () => ({ response: 1 }));
+  Object.assign(config.options, { color_depth: 32, resize: 'none', audio: false, clipboard: false });
+  await sessions.command('start', { ...body, connection: 'demo', geometry: { width: 640, height: 480, visible: true, selected: true } });
+  await until(() => ack || remote.failure.length, 'Grafik onayı gelmedi');
+  assert.deepEqual(remote.failure, []);
+  const info = await until(() => calls.events.find(e => e.info?.gfxFrames === 1)?.info, 'Görüntü tanısı gelmedi');
+  assert.equal(info.negotiatedColorDepth, 16);
+  assert.equal(info.remoteColorDepth, 32);
+  assert.equal(info.graphicsCodec, 'rdpegfx-planar');
+  const frame = calls.events.find(e => e.type === 'frame');
+  const pixels = Buffer.from(frame.patches[0].buffer);
+  for (let i = 0; i < 256; i++) assert.deepEqual(pixels.subarray(i * 4, i * 4 + 4), bytes(i, 31, 99, 255));
 });

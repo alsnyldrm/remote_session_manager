@@ -97,14 +97,16 @@ export function connectInitial(options, size, selected, channels) {
   const name = Buffer.alloc(32);
   name.write(CLIENT_NAME, 'utf16le');
   const color = fullColorDepth(options);
-  const flags = 0x0001 | 0x0040 | (color === 32 ? 0x0002 : 0);
+  const gfx = color === 32 && channels.includes('drdynvc');
+  // Valid connection type, network autodetect and dynamic graphics channel.
+  const flags = 0x0001 | 0x0040 | (color === 32 ? 0x0002 : 0) | (gfx ? 0x01a0 : 0);
   const monitor = monitorMetrics(size.width, size.height, size.desktopScale);
   const core = dataBlock(0xc001, concat(
     le32(0x00080004), le16(size.width, size.height, 0xca01, 0xaa03),
     le32(keyLayout, 19045), name, le32(4, 0, 12), Buffer.alloc(64),
     // Request true color, while advertising every color mode the decoder supports.
     le16(0xca01, 1), le32(0), le16(24, 0x000f, flags),
-    Buffer.alloc(64), bytes(0, 0), le32(selected, monitor.physicalWidth, monitor.physicalHeight),
+    Buffer.alloc(64), bytes(gfx ? 7 : 0, 0), le32(selected, monitor.physicalWidth, monitor.physicalHeight),
     le16(0), le32(monitor.desktopScale, monitor.deviceScale),
   ));
   const security = dataBlock(0xc002, le32(0, 0));
@@ -115,7 +117,7 @@ export function connectInitial(options, size, selected, channels) {
   });
   const network = dataBlock(0xc003, concat(le32(channels.length), ...channelDefs));
   const cluster = dataBlock(0xc004, le32(0x000d | (options.console ? 2 : 0), 0));
-  const userData = concat(core, security, network, cluster);
+  const userData = concat(core, security, network, cluster, gfx ? dataBlock(0xc006, le32(0)) : Buffer.alloc(0));
   // T.124 ConferenceCreateRequest with the client-to-server H.221 key "Duca".
   const conference = concat(bytes(0, 8, 0, 0x10, 0, 1, 0xc0, 0), Buffer.from('Duca'), perLength(userData.length), userData);
   const gcc = concat(GCC_OID, perLength(conference.length), conference);
@@ -150,7 +152,7 @@ export function parseConnectResponse(frame, requested, names) {
   packetCheck(gcc.u8() === 0 && gcc.u8() === 1 && gcc.u8() === 0xc0 && gcc.u8() === 0);
   packetCheck(gcc.take(4).equals(Buffer.from('McDn')));
   const blocks = new Reader(gcc.take(gcc.perLength()));
-  let globalId, channels;
+  let globalId, channels, messageId;
   const seen = new Set();
   while (blocks.left) {
     const type = blocks.u16();
@@ -162,6 +164,9 @@ export function parseConnectResponse(frame, requested, names) {
       if (block.left >= 4) packetCheck(block.u32() === requested, tx('Sunucu RDP güvenlik seçeneklerini doğrulamadı.'));
     } else if (type === 0x0c02) {
       packetCheck(block.u32() === 0 && block.u32() === 0 && block.left === 0, tx('TLS ile RDP şifreleme ayarları uyuşmuyor.'));
+    } else if (type === 0x0c04) {
+      messageId = block.u16();
+      packetCheck(!block.left && messageId >= USER_BASE);
     } else if (type === 0x0c03) {
       globalId = block.u16();
       const count = block.u16();
@@ -173,7 +178,8 @@ export function parseConnectResponse(frame, requested, names) {
     }
   }
   packetCheck(seen.has(0x0c01) && seen.has(0x0c02) && channels);
-  return { globalId, channels };
+  packetCheck(![globalId, ...channels.values()].includes(messageId));
+  return { globalId, channels, messageId };
 }
 
 export async function attachChannels(socket, reader, session) {
@@ -182,9 +188,10 @@ export async function attachChannels(socket, reader, session) {
   const attach = mcsData((await reader.frame()).data);
   packetCheck(attach.u8() === 0x2e && attach.u8() === 0, tx('Sunucu MCS kullanıcı kanalını açamadı.'));
   const user = attach.be16() + USER_BASE;
-  const { globalId, channels } = session;
-  packetCheck(attach.left === 0 && user <= 0xffff && ![globalId, ...channels.values()].includes(user));
-  for (const id of [user, globalId, ...channels.values()]) {
+  const { globalId, channels, messageId } = session;
+  const ids = [globalId, ...(messageId ? [messageId] : []), ...channels.values()];
+  packetCheck(attach.left === 0 && user <= 0xffff && !ids.includes(user));
+  for (const id of [user, ...ids]) {
     socket.write(x224(concat(bytes(0x38), be16(user - USER_BASE, id))));
     const join = mcsData((await reader.frame()).data);
     const type = join.u8();

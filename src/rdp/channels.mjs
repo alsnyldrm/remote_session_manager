@@ -363,8 +363,8 @@ function dynamicId(reader, encoding) {
 
 // MS-RDPEDYC over TCP, with the single-monitor MS-RDPEDISP channel.
 export class DisplayChannel {
-  constructor(send, { display = true, microphone = null } = {}) {
-    Object.assign(this, { send, display, microphone });
+  constructor(send, { display = true, microphone = null, graphics = null } = {}) {
+    Object.assign(this, { send, display, microphone, graphics });
   }
 
   resize(size) { this.size = size; }
@@ -452,11 +452,15 @@ export class DisplayChannel {
       const name = requested.subarray(0, requested.indexOf(0) < 0 ? requested.length : requested.indexOf(0)).toString('ascii');
       const forDisplay = name === DISPLAY_NAME && this.display && !this.channel;
       const forAudio = name === MICROPHONE_NAME && this.microphone && !this.audioChannel;
-      const accept = (forDisplay || forAudio) && id !== this.channel?.id && id !== this.audioChannel?.id;
+      const forGraphics = name === 'Microsoft::Windows::RDS::Graphics' && this.graphics && !this.gfxChannel;
+      const accept = (forDisplay || forAudio || forGraphics) && id !== this.gfxChannel?.id && id !== this.channel?.id && id !== this.audioChannel?.id;
       this.send(concat(bytes(0x10 | encoding), wireId, le32(accept ? 0 : 0x80070490)));
       if (accept) {
         const channel = { id, encoding, wireId: Buffer.from(wireId) };
-        if (forDisplay) {
+        if (forGraphics) {
+          this.gfxChannel = channel;
+          this.graphics.attach(payload => this.send(concat(bytes(0x30 | encoding), channel.wireId, payload)));
+        } else if (forDisplay) {
           this.channel = channel;
           this.closed = false;
         } else {
@@ -467,11 +471,15 @@ export class DisplayChannel {
       return;
     }
     const isAudio = this.audioChannel?.id === id;
-    const channel = isAudio ? this.audioChannel : this.channel;
+    const isGraphics = this.gfxChannel?.id === id;
+    const channel = isGraphics ? this.gfxChannel : isAudio ? this.audioChannel : this.channel;
     if (channel?.id !== id) return;
     if (command === 4) {
       this.send(concat(bytes(0x40 | encoding), wireId));
-      if (isAudio) {
+      if (isGraphics) {
+        this.gfxChannel = null;
+        this.graphics.close();
+      } else if (isAudio) {
         this.audioChannel = null;
         this.microphone.close();
       } else {
@@ -484,8 +492,8 @@ export class DisplayChannel {
     if (first) {
       const encodedLength = dynamicId(reader, (header >>> 2) & 3);
       const total = encodedLength.readUIntLE(0, encodedLength.length);
-      packetCheck(total > 0 && total <= (isAudio ? 65535 : 4096) && !channel.pending);
-      channel.pending = { total, data: Buffer.alloc(0) };
+      packetCheck(total > 0 && total <= (isGraphics ? 72 * 1024 * 1024 : isAudio ? 65535 : 4096) && !channel.pending);
+      channel.pending = { total, data: Buffer.allocUnsafe(total), offset: 0 };
     }
     const payload = reader.take(reader.left);
     let part = payload;
@@ -495,13 +503,14 @@ export class DisplayChannel {
       part = channel.decoder.decode(payload);
     }
     if (channel.pending) {
-      packetCheck(part.length > 0 && channel.pending.data.length + part.length <= channel.pending.total);
-      channel.pending.data = concat(channel.pending.data, part);
-      if (channel.pending.data.length < channel.pending.total) return;
+      packetCheck(part.length > 0 && channel.pending.offset + part.length <= channel.pending.total);
+      channel.pending.offset += part.copy(channel.pending.data, channel.pending.offset);
+      if (channel.pending.offset < channel.pending.total) return;
       part = channel.pending.data;
       channel.pending = null;
     }
-    if (isAudio) this.microphone.receive(part);
+    if (isGraphics) this.graphics.receive(part);
+    else if (isAudio) this.microphone.receive(part);
     else this.control(part);
   }
 

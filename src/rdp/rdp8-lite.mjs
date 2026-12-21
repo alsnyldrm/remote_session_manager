@@ -7,6 +7,10 @@ const PACKET_COMPRESSED = 0x20;
 const matches = new Map([
   [17, [5, 0]], [18, [7, 32]], [19, [9, 160]], [20, [10, 672]], [21, [12, 1696]], [44, [14, 5792]],
 ]);
+const gfxMatches = new Map([...matches,
+  [45, [15, 22176]], [92, [18, 54944]], [93, [20, 317088]], [188, [20, 1365664]],
+  [189, [21, 2414240]], [380, [22, 4511392]], [381, [23, 8705696]], [382, [24, 17094304]],
+]);
 const literals = new Map([
   [24, 0], [25, 1],
   [52, 2], [53, 3], [54, 255],
@@ -17,18 +21,27 @@ const literals = new Map([
 
 // MS-RDPEDYC uses a single RDP8 segment and a separate history per DVC.
 export class Rdp8Lite {
-  history = Buffer.alloc(HISTORY_SIZE);
+  constructor(gfx = false) {
+    this.history = Buffer.alloc(gfx ? 2500000 : HISTORY_SIZE);
+    this.limit = gfx ? 65535 : HISTORY_SIZE;
+    this.codes = gfx ? gfxMatches : matches;
+  }
   written = 0;
 
   decode(segment) {
     const reader = new Reader(segment);
     packetCheck(reader.u8() === 0xe0);
+    return this.segment(reader.take(reader.left));
+  }
+
+  segment(data) {
+    const reader = new Reader(data);
     const flags = reader.u8();
-    packetCheck((flags & 0x0f) === 6);
+    packetCheck((flags & 0x0f) === (this.codes === gfxMatches ? 4 : 6));
     const encoded = reader.take(reader.left);
     if (!(flags & PACKET_COMPRESSED)) {
-      packetCheck(encoded.length <= HISTORY_SIZE);
-      for (const value of encoded) this.history[this.written++ % HISTORY_SIZE] = value;
+      packetCheck(encoded.length <= this.limit);
+      for (const value of encoded) this.history[this.written++ % this.history.length] = value;
       return encoded;
     }
 
@@ -36,7 +49,7 @@ export class Rdp8Lite {
     packetCheck(encoded.length >= 2 && padding <= 7);
     const end = (encoded.length - 1) * 8 - padding;
     let bit = 0, size = 0;
-    const output = Buffer.allocUnsafe(HISTORY_SIZE);
+    const output = Buffer.allocUnsafe(this.limit);
     const read = (count) => {
       packetCheck(bit + count <= end);
       let value = 0;
@@ -48,7 +61,7 @@ export class Rdp8Lite {
     const emit = (value) => {
       packetCheck(size < output.length);
       output[size++] = value;
-      this.history[this.written++ % HISTORY_SIZE] = value;
+      this.history[this.written++ % this.history.length] = value;
     };
     while (bit < end) {
       if (read(1) === 0) {
@@ -56,7 +69,7 @@ export class Rdp8Lite {
         continue;
       }
       let prefix = 16 | read(4);
-      while (!matches.has(prefix) && !literals.has(prefix) && prefix < 128) {
+      while (!this.codes.has(prefix) && !literals.has(prefix) && prefix < 256) {
         prefix = (prefix << 1) | read(1);
       }
       const literal = literals.get(prefix);
@@ -64,7 +77,7 @@ export class Rdp8Lite {
         emit(literal);
         continue;
       }
-      const match = matches.get(prefix);
+      const match = this.codes.get(prefix);
       packetCheck(match);
       const distance = match[1] + read(match[0]);
       if (distance === 0) {
@@ -74,16 +87,38 @@ export class Rdp8Lite {
         for (let i = 0; i < length; i++, bit += 8) emit(encoded[bit >>> 3]);
         continue;
       }
-      packetCheck(distance <= Math.min(this.written, HISTORY_SIZE));
+      packetCheck(distance <= Math.min(this.written, this.history.length));
       let length = 3;
       if (read(1)) {
         let extra = 2;
-        while (read(1)) packetCheck(++extra <= 13);
+        while (read(1)) packetCheck(++extra <= 15);
         length = (1 << extra) + read(extra);
       }
       packetCheck(size + length <= output.length);
-      for (let i = 0; i < length; i++) emit(this.history[(this.written - distance) % HISTORY_SIZE]);
+      for (let i = 0; i < length; i++) emit(this.history[(this.written - distance) % this.history.length]);
     }
     return output.subarray(0, size);
+  }
+}
+
+// MS-RDPEGFX 2.2.5.1. The history persists across segments and frames.
+export class Zgfx extends Rdp8Lite {
+  constructor() { super(true); }
+
+  decode(data) {
+    if (data[0] === 0xe0) return super.decode(data);
+    const r = new Reader(data);
+    packetCheck(r.u8() === 0xe1);
+    const count = r.u16(), size = r.u32();
+    packetCheck(count > 0 && size <= 72 * 1024 * 1024 && size <= count * this.limit && count * 5 <= r.left);
+    const out = Buffer.allocUnsafe(size);
+    let offset = 0;
+    for (let i = 0; i < count; i++) {
+      const part = this.segment(r.take(r.u32()));
+      packetCheck(part.length && offset + part.length <= size);
+      offset += part.copy(out, offset);
+    }
+    packetCheck(!r.left && offset === size);
+    return out;
   }
 }

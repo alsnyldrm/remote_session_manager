@@ -7,6 +7,7 @@ import { setImmediate as yieldToInput } from 'node:timers/promises';
 import { AudioChannel } from './audio.mjs';
 import { ClipboardChannel, DisplayChannel, VirtualChannels } from './channels.mjs';
 import { account, credssp, credsspSmartcard } from './credssp.mjs';
+import { GraphicsChannel } from './gfx.mjs';
 import { Desktop, FastPath } from './graphics.mjs';
 import { surfaceCommands } from './surface.mjs';
 import { RemoteInput, fastPointerPacket } from './input.mjs';
@@ -234,13 +235,19 @@ export class RdpClient {
       if (card || drive || printers) names.push('rdpdr');
       if (this.options.clipboard) names.push('cliprdr');
       if (this.options.audio) names.push('rdpsnd');
-      if (this.options.resize !== 'none' || this.options.microphone) names.push('drdynvc');
+      if (this.initial.bpp === 32) {
+        this.graphics = new GraphicsChannel(this.desktop, (width, height) => {
+          if (this.connected) this.notify({ type: 'size', width, height });
+        });
+      }
+      if (this.graphics || this.options.resize !== 'none' || this.options.microphone) names.push('drdynvc');
       this.mcsPhase = 'conference';
       this.gccSent = true;
       socket.write(connectInitial(this.options, this.initial, protocol, names));
       const joined = parseConnectResponse((await this.reader.frame()).data, requested, names);
       this.mcsPhase = 'channels';
       this.global = joined.globalId;
+      this.messageId = joined.messageId;
       this.user = await attachChannels(socket, this.reader, joined);
       this.channels = new VirtualChannels((id, data, sensitive) => this.send(id, data, sensitive), joined.channels);
       this.clipboard = names.includes('cliprdr') ? new ClipboardChannel((data) => this.channels.push('cliprdr', data), this.notify, {
@@ -252,7 +259,7 @@ export class RdpClient {
       }) : null;
       this.microphone = this.options.microphone ? new MicrophoneChannel(this.notify) : null;
       this.display = names.includes('drdynvc') ? new DisplayChannel((data, sensitive) => this.channels.push('drdynvc', data, sensitive),
-        { display: this.options.resize !== 'none', microphone: this.microphone }) : null;
+        { display: this.options.resize !== 'none', microphone: this.microphone, graphics: this.graphics }) : null;
       this.handlers = new Map();
       if (names.includes('rdpdr')) {
         const channel = new DeviceChannel((data) => this.channels.push('rdpdr', data, true), {
@@ -322,8 +329,34 @@ export class RdpClient {
     this.send(this.global, shareData(this.user, this.settings.shareId, type, body));
   }
 
+  // MS-RDPBCGR 2.2.14: message-channel network characteristics detection.
+  networkProbe(payload) {
+    const r = new Reader(payload);
+    if (!(r.u32() & 0x1000)) return;
+    const length = r.u8();
+    packetCheck(r.u8() === 0 && length >= 6 && length <= payload.length - 4);
+    const seq = r.u16(), type = r.u16();
+    const reply = (kind, ...values) => this.send(this.messageId,
+      concat(le32(0x2000), bytes(6 + values.length * 4, 1), le16(seq, kind), le32(...values)));
+    if (type === 1 || type === 0x1001) return reply(0);
+    if ([0x14, 0x114, 0x1014].includes(type)) {
+      this.probe = { start: performance.now(), size: 0 };
+      return;
+    }
+    if (!this.probe) return;
+    if (type === 2 || type === 0x2b) {
+      this.probe.size += r.take(r.u16()).length;
+      if (type === 2) return;
+    }
+    if ([0x2b, 0x429, 0x629].includes(type)) {
+      reply(type === 0x2b ? 3 : 11, Math.max(1, Math.round(performance.now() - this.probe.start)), this.probe.size);
+      this.probe = null;
+    }
+  }
+
   receive(frame) {
     const { channel, payload } = readDataFrame(frame);
+    if (channel === this.messageId) return this.networkProbe(payload);
     if (channel !== this.global) {
       const handler = this.handlers.get(channel);
       if (handler) {
@@ -459,6 +492,7 @@ export class RdpClient {
       this.nextDisplayReport = elapsed + 250;
       const info = {
         initial: [this.initial.width, this.initial.height], remote: [this.desktop.width, this.desktop.height],
+        rdpGfx: Boolean(this.graphics?.confirmed), gfxFrames: this.graphics?.frames ?? 0,
         requestedColorDepth: this.initial.bpp, negotiatedColorDepth: this.settings?.bpp,
         remoteColorDepth: this.desktop.bitmapDepth ?? this.settings?.bpp,
         graphicsCodec: this.desktop.graphicsCodec ?? 'pending',
@@ -492,7 +526,7 @@ export class RdpClient {
 
   canPublishFrame() {
     return this.connected && this.allowed() && this.visible && !this.inFlight
-      && this.desktop.painted && this.desktop.dirty.length > 0;
+      && this.graphics?.frame == null && this.desktop.painted && this.desktop.dirty.length > 0;
   }
 
   scheduleFrame() {
