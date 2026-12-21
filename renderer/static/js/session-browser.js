@@ -165,7 +165,6 @@ export function sessionBrowser(app) {
         folderTemplates(app, target.length === 1 && target[0].type === 'folder' ? target[0].item : null);
       }),
       btn(tx('Görünüm'), 'grid', (e) => showDropdown(e.currentTarget, viewMenu())),
-      btn(tx('İçe aktar'), 'import', () => openTransferManager(app, { mode: 'import', folderId })),
       btn(tx('Dışa aktar'), 'export', exportSelection), btn(tx('Panelde göster'), 'sidebar', () => {
         const current = chosen()[0];
         dialog.close();

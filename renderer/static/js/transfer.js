@@ -97,7 +97,7 @@ export async function openTransferManager(app, options = {}) {
   }
 }
 
-function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode: initialMode = 'export', folderId = null, connectionIds = null }) {
+function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', connectionIds = null }) {
   const settings = selectionFields(workspace, connectionIds);
   const exportPassword = passwordField(tx('Mevcut kasa şifresi'));
   const importPassword = passwordField(tx('Dosyanın kasa şifresi'));
@@ -113,7 +113,6 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
     ['', tx('Tüm Bağlantılar (kök)')],
     ...state.tree.folders.map((folder) => [folder.id, app.folderPath(folder.id)]),
   ]);
-  target.value = state.tree.folders.some((folder) => folder.id === folderId) ? folderId : '';
   const work = el('fieldset', { class: 'transfer-work' }, exportPane, importPane);
   const notice = el('p', { class: 'transfer-notice', role: 'status' });
   let mode = 'export';
@@ -141,7 +140,6 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
   format.addEventListener('change', updateFormat);
   updateFormat();
   updateImport();
-  if (initialMode === 'import') changeMode('import');
 
   function updateFormat() {
     const csv = format.value === 'csv';
@@ -205,7 +203,7 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
     const label = file
       ? el('div', { class: 'transfer-file' }, el('strong', {}, file.name),
         el('button', { type: 'button', class: 'btn sm', onclick: () => run(browse) }, tx('Dosyayı değiştir…')))
-      : el('p', { class: 'hint' }, tx('.rsmcfg, .csv, .xml, .xts, .xsh veya OpenSSH config dosyası seçin.'));
+      : el('p', { class: 'hint' }, tx('mRemoteNG (XML, CSV), kasa (.rsmcfg), CSV, Xshell (.xts, .xsh) veya OpenSSH config dosyası seçin.'));
     let options;
     if (file?.format === 'rsmcfg') {
       if (preview) {

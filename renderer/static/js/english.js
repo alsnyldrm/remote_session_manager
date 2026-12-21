@@ -1184,7 +1184,7 @@ export default {
   "Kararlı yayın bulunamadı veya cihazın yayın erişimi eksik.": "Stable release unavailable. Check access to the release.",
   "Tuş girişleri tüm bağlı SSH terminallerine gönderilsin mi?": "Send keystrokes to all connected SSH terminals?",
   "Bu sürüm doğrudan bağlanır. RD Gateway alanını boş bırakın.": "This version connects directly. Leave RD Gateway empty.",
-  ".rsmcfg, .csv, .xml, .xts, .xsh veya OpenSSH config dosyası seçin.": "Select an .rsmcfg, .csv, .xml, .xts, .xsh or OpenSSH config file.",
+  "mRemoteNG (XML, CSV), kasa (.rsmcfg), CSV, Xshell (.xts, .xsh) veya OpenSSH config dosyası seçin.": "Choose an mRemoteNG (XML, CSV), vault (.rsmcfg), CSV, Xshell (.xts, .xsh) or OpenSSH config file.",
   "Kayıtlı parolalar, SSH özel anahtarları ve otomasyon sırları": "Saved passwords, SSH private keys and automation secrets",
   "Otomatik listede görünmeyen aygıtın COM adını girebilirsiniz.": "Enter a COM port name if the device is missing from the list.",
   "Komut dosyası en fazla 256.000 karakterlik UTF-8 metin olmalı.": "Use a UTF-8 script with up to 256,000 characters.",
