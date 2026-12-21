@@ -203,7 +203,7 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', conn
     const label = file
       ? el('div', { class: 'transfer-file' }, el('strong', {}, file.name),
         el('button', { type: 'button', class: 'btn sm', onclick: () => run(browse) }, tx('Dosyayı değiştir…')))
-      : el('p', { class: 'hint' }, tx('mRemoteNG (XML, CSV), kasa (.rsmcfg), CSV, Xshell (.xts, .xsh) veya OpenSSH config dosyası seçin.'));
+      : el('p', { class: 'hint' }, tx('.rsmcfg, .csv, .xml, .xts, .xsh veya OpenSSH config dosyası seçin.'));
     let options;
     if (file?.format === 'rsmcfg') {
       if (preview) {

@@ -274,7 +274,6 @@ async function transfer(action, body) {
         title: tx('Aktarım dosyasını seç'),
         filters: [
           { name: tx('Çalışma alanı ve bağlantı dosyaları'), extensions: ['rsmcfg', 'csv', 'xml', 'xts', 'xsh', 'conf', 'txt'] },
-          { name: 'mRemoteNG (XML, CSV)', extensions: ['xml', 'csv'] },
           { name: tx('Tüm dosyalar'), extensions: ['*'] },
         ],
         properties: ['openFile'],
