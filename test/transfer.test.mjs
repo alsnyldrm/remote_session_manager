@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { readCsv } from '../src/csv.mjs';
+import { readConnectionFile } from '../src/transfer.mjs';
 import { LocalService } from '../src/service.mjs';
 import { encodeConfig, FileStore } from '../src/store.mjs';
 
@@ -424,4 +425,74 @@ test('klasör ayarları ve şablonlar protokolü, kasa sınırını ve seçili a
   assert.equal((await tree()).folder_templates.length, 0);
   assert.equal((await session('ssh', root.id)).port, 22);
   assert.equal((await session('ssh', child.id)).port, 2222);
+});
+
+test('mRemoteNG XML ve ters sıralı CSV aynı hedef ağacına güvenli ve tekrarsız aktarılır', async (t) => {
+  const area = await testArea(t);
+  const vault = await createVault(area, 'hedef', sourcePassword);
+  const token = vault.acquire();
+  const target = await post(vault, 'folders', { name: 'Hedef' });
+  const xml = path.join(area.folder, 'mRemoteNG.XML');
+  const csv = path.join(area.folder, 'mRemoteNG.CSV');
+  await writeFile(xml, Buffer.from(`\uFEFF<?xml version="1.0"?>
+    <mrng:Connections xmlns:mrng="http://mremoteng.org" FullFileEncryption="false">
+      <Node Type="Container" Name="İş &amp; Ağ" Protocol="RDP" Port="3390" Username="örnek" Domain="LAB">
+        <Node Type="Container" Name="Boş"/>
+        <Node Type="Container" Name="Alt" InheritProtocol="true" InheritPort="true" InheritUsername="true" InheritDomain="true">
+          <Node Type="Connection" Name="Masa" Hostname="win.test" InheritProtocol="true" InheritPort="true"
+            InheritUsername="true" InheritDomain="true" Descr="Test" ConnectToConsole="true" Password="IGNORED" OpeningCommand="IGNORED"/>
+          <Node Type="Connection" Name="Kabuk" Hostname="linux.test" Protocol="SSH2" Port="2222"><PluginData>IGNORED</PluginData></Node>
+          <Node Type="Connection" Name="Web" Hostname="web.test" Protocol="HTTP"/>
+        </Node>
+      </Node>
+    </mrng:Connections>`, 'utf16le'));
+  await writeFile(csv, [
+    'Name;Id;Parent;NodeType;Description;Hostname;Protocol;Port;InheritProtocol;InheritPort',
+    'Masa;1;B;Connection;"Satır; bir";win.test;SSH2;22;True;True;',
+    'Kabuk;2;b;Connection;;linux.test;SSH2;2222;False;False;',
+    'Alt;b;a;Container;;;RDP;3390;False;False;',
+    'Boş;c;a;Container;;;;;False;False;',
+    'İş & Ağ;a;external;Container;;;;;False;False;',
+  ].join('\r\n'));
+  const selected = vault.selectTransferFile(token, xml);
+  assert.equal(selected.format, 'xml');
+  assert.deepEqual(await vault.previewTransfer(token, selected.id), { rows: 5, skipped: 1, mRemoteNG: true });
+  assert.equal(JSON.stringify(vault.pendingTransfer.preview).includes('IGNORED'), false);
+  const destination = { folder_id: target.id };
+  const result = await vault.applyTransfer(token, selected.id, destination);
+  assert.equal(result.backup, true);
+  const [root, group, empty, sub] = vault.doc.space.folders;
+  assert.equal(group.name, 'İş & Ağ');
+  assert.equal(group.parent_id, root.id);
+  assert.equal(empty.parent_id, group.id);
+  assert.equal(sub.parent_id, group.id);
+  const [rdp, ssh] = vault.doc.space.connections;
+  assert.equal(rdp.folder_id, sub.id);
+  assert.equal(ssh.folder_id, sub.id);
+  assert.equal(rdp.port, 3390);
+  assert.equal(rdp.options.description, 'Test');
+  assert.equal(rdp.options.console, true);
+  assert.equal(ssh.protocol, 'ssh');
+  const again = vault.selectTransferFile(token, csv);
+  assert.equal((await vault.previewTransfer(token, again.id)).rows, 5);
+  const repeated = await vault.applyTransfer(token, again.id, destination);
+  assert.equal(repeated.duplicates, 2);
+  assert.equal(repeated.backup, false);
+});
+
+test('mRemoteNG bozuk ağaç, DTD, tam şifreleme ve fazla derinlikte aktarımı reddeder', () => {
+  const xml = (text) => readConnectionFile(Buffer.from(text), 'xml');
+  for (const text of [
+    '<Connections FullFileEncryption="true">encoded</Connections>',
+    '<!DOCTYPE Connections [<!ENTITY x "abc">]><Connections><Node Type="Container" Name="&x;"/></Connections>',
+    '<Connections><Node Type="Container" Name="test"></Connections>',
+    '<Connections>' + '<Node Type="Container" Name="d">'.repeat(31) + '</Node>'.repeat(31) + '</Connections>',
+    '<Other><Node Name="test" Type="Container"/></Other>',
+  ]) assert.throws(() => xml(text), { status: 400 });
+  const csv = (text) => readCsv(Buffer.from('Name,Id,Parent,NodeType,Hostname,Protocol\n' + text));
+  assert.throws(() => csv('A,a,b,Container,,\nB,b,a,Container,,'), { status: 400 });
+  assert.throws(() => csv('A,a,,Container,,\nB,a,,Container,,'), { status: 400 });
+  const data = csv('A,a,,Container,,\nB,b,a,Connection,linux.test,SSH2');
+  assert.deepEqual(data.entries[1].path, ['A']);
+  assert.equal(data.entries[1].connection.port, 22);
 });

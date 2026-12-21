@@ -29,6 +29,7 @@
     "csv-parse": "7.0.3",
     "hash-wasm": "4.13.0",
     "iconv-lite": "0.7.3",
+    "sax": "1.6.1",
     "selfsigned": "5.5.0",
     "serialport": "13.0.0",
     "ssh2": "1.17.0",

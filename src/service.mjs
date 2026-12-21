@@ -343,7 +343,7 @@ export class LocalService {
           this.transferSource(token, id);
           selected.preview = readConnectionFile(bytes, selected.format, path.basename(selected.file));
           const { entries, skipped } = selected.preview;
-          return { rows: entries.length, skipped };
+          return { rows: entries.length, skipped, ...(selected.preview.mRemoteNG ? { mRemoteNG: true } : {}) };
         } finally { bytes.fill(0); }
       }
       this.transferSource(token, id);

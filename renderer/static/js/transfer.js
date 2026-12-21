@@ -205,7 +205,7 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
     const label = file
       ? el('div', { class: 'transfer-file' }, el('strong', {}, file.name),
         el('button', { type: 'button', class: 'btn sm', onclick: () => run(browse) }, tx('Dosyayı değiştir…')))
-      : el('p', { class: 'hint' }, tx('.rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.'));
+      : el('p', { class: 'hint' }, tx('.rsmcfg, .csv, .xml, .xts, .xsh veya OpenSSH config dosyası seçin.'));
     let options;
     if (file?.format === 'rsmcfg') {
       if (preview) {
@@ -215,6 +215,7 @@ function transferDialog(app, workspace, { format: initialFormat = 'rsmcfg', mode
     } else if (preview) {
       options = el('div', { class: 'transfer-options' },
         el('p', { class: 'hint' }, `${preview.rows}${tx(" aktarılabilir kayıt.")}` + (preview.skipped ? ' ' + preview.skipped + tx(' kayıt atlandı.') : '')),
+        ...(preview.mRemoteNG ? [el('p', { class: 'hint' }, tx('mRemoteNG klasörleri ve RDP/SSH bağlantıları aktarılır. Parolalar ve başlangıç komutları aktarılmaz.'))] : []),
         el('div', { class: 'transfer-choice' }, el('label', {}, tx('Hedef klasör')), target),
       );
     }

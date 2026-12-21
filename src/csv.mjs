@@ -1,4 +1,5 @@
 import { tx } from '../renderer/static/js/language.js';
+import { readMRemoteCsv } from './mremoteng.mjs';
 import { parse } from 'csv-parse/sync';
 import { UserError, requireValue } from './errors.mjs';
 
@@ -40,6 +41,12 @@ export function readCsv(raw) {
     if (!fields) continue;
     const rdm = ['ConnectionType', 'Name', 'Group', 'Host'].every((value) => fields.includes(value));
     const native = ['Ad', 'Klasör', 'Sunucu'].every((value) => fields.includes(value));
+    if (['Name', 'Hostname', 'Protocol'].every((name) => fields.includes(name))) {
+      format = 'mremoteng';
+      headers = fields;
+      delimiter = candidate;
+      break;
+    }
     const generic = fields.some((field) => field.trim().toLowerCase() === 'host');
     if (rdm || native || generic) {
       format = rdm ? 'rdm' : native ? 'native' : 'generic';
@@ -50,15 +57,16 @@ export function readCsv(raw) {
   }
   requireValue(headers && new Set(headers).size === headers.length,
     tx('CSV başlıkları tanınmadı. Bağlantı listesi biçiminde bir CSV seçin.'));
-  requireValue(!legacyEncoding || format === 'generic', encodingError);
+  requireValue(!legacyEncoding || format === 'generic' || format === 'mremoteng', encodingError);
   let records;
   try { records = parse(text, { delimiter, columns: () => headers, bom: true, info: true,
-    skip_empty_lines: true, relax_column_count: format === 'generic' }); }
+    skip_empty_lines: true, relax_column_count: format === 'generic' || format === 'mremoteng' }); }
   catch (error) {
     const at = Number.isSafeInteger(error.lines) ? tx('Satır ') + error.lines + ': ' : '';
     throw new UserError(400, at + tx('CSV biçimi geçersiz; ayırıcıları ve tırnakları kontrol edin.'));
   }
   requireValue(records.length <= MAX_ROWS, tx('CSV dosyası en fazla 5000 kayıt içerebilir.'));
+  if (format === 'mremoteng') return readMRemoteCsv(records);
   const entries = [];
   let skipped = 0;
   for (const { record: row, info } of records) {

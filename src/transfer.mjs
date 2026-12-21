@@ -2,6 +2,7 @@ import { tx } from '../renderer/static/js/language.js';
 import { selectShell, rekeyShell, mergeShell } from './shell/transfer.mjs';
 import { requireValue } from './errors.mjs';
 import { cleanFolderReferences, emptySpace, rekeyRecord } from './workspace.mjs';
+import { readMRemoteXml } from './mremoteng.mjs';
 import { readCsv } from './csv.mjs';
 import { decode, sessionEntries } from './shell/imports.mjs';
 import path from 'node:path';
@@ -11,12 +12,13 @@ import { mergeTerminalPalettes } from './shell/palettes.mjs';
 export function transferFileFormat(file) {
   const filename = path.basename(file).toLowerCase();
   const extension = path.extname(filename);
-  if (['.rsmcfg', '.csv', '.xts', '.xsh'].includes(extension)) return extension.slice(1);
+  if (['.rsmcfg', '.csv', '.xml', '.xts', '.xsh'].includes(extension)) return extension.slice(1);
   if (['config', 'ssh_config'].includes(filename) || ['.conf', '.txt'].includes(extension)) return 'ssh_config';
-  requireValue(false, tx('Bir .rsmcfg, .csv, .xts, .xsh veya OpenSSH config dosyası seçin.'));
+  requireValue(false, tx('Bir .rsmcfg, .csv, .xml, .xts, .xsh veya OpenSSH config dosyası seçin.'));
 }
 
 export function readConnectionFile(bytes, format, filename) {
+  if (format === 'xml') return readMRemoteXml(bytes);
   if (format === 'csv') return readCsv(bytes);
   const content = format === 'xts' ? bytes.toString('base64') : decode(bytes);
   const entries = sessionEntries({ content, format, filename });
