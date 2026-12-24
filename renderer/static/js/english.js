@@ -8,6 +8,7 @@ export default {
   "Kurucu indiriliyor…": "Downloading installer…",
   "Kurucu doğrulanıyor…": "Verifying installer…",
   "Kurulum başlatılıyor…": "Starting installation…",
+  "SSH bağlantılarını toplu düzenle": "Bulk edit SSH connections",
   "Tek seferlik toplu düzenle": "One-time bulk edit",
   "Klasör Şablonları": "Folder Templates",
   "Klasör şablonu": "Folder template",

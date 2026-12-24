@@ -58,10 +58,18 @@ async function pickSource(app, folder, inherit, refresh) {
   return editFolder(app, folder, source.protocol, source, refresh);
 }
 
+function editFolderSessions(app, folder, rows) {
+  return openSessionProperties(app, null, {
+    bulkIds: rows.map(row => row.id),
+    folderName: folder.name,
+  });
+}
+
 export function folderBulk(app, folder) {
   const scope = app.descendants([folder.id]);
   const rows = state.tree.connections.filter(c => scope.has(c.folder_id));
   const protocols = new Set(rows.map(c => c.protocol ?? 'rdp'));
+  if (protocols.size === 1 && protocols.has('ssh')) return editFolderSessions(app, folder, rows);
   if (protocols.size === 1 && !protocols.has('serial')) return editFolder(app, folder, [...protocols][0]);
   openDialog({ title: folder.name, icon: 'layers', body: folderControls(app, folder.id),
     buttons: [{ label: tx('Kapat') }] });
@@ -97,7 +105,12 @@ export function folderControls(app, id) {
     panel.append(el('div', { class: 'folder-setting-row' }, inherit, button(tx('Şablon ata'), 'layers', () => pickSource(app, folder, false, render))));
     const scope = app.descendants([id]);
     const rows = state.tree.connections.filter(c => scope.has(c.folder_id));
-    if (rows.length > 1) panel.append(button(tx('Tek seferlik toplu düzenle'), 'props', () => app.editMany(rows)));
+    const sshRows = rows.filter(row => row.protocol === 'ssh');
+    if (sshRows.length) panel.append(button(tx('SSH bağlantılarını toplu düzenle'), 'props',
+      () => editFolderSessions(app, folder, sshRows)));
+    if (rows.length > 1 && sshRows.length !== rows.length) {
+      panel.append(button(tx('Tek seferlik toplu düzenle'), 'props', () => app.editMany(rows)));
+    }
   }
   render();
   return panel;

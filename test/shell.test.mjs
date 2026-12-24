@@ -574,3 +574,27 @@ test('bağlanırken sorulan kullanıcı adı SFTP yer imlerinin kullanıcı kaps
  assert.equal(runtime.sessions.get('shell-1').conn.credentials.username,'tester');const saved=await runtime.command('sftp',{id:'shell-1',generation:1,operation:'bookmarks',method:'PUT',body:{path:'/note.txt',kind:'file',starred:true}});assert.equal(saved.server[2],'tester');
  assert.equal(area.service.connection(area.service.acquire(),conn.id,true).credentials.username,'');
 });
+
+test('üst klasörün SSH bağlantılarında toplu giriş kuralları alt klasöre de kaydedilir', async t => {
+  const { service } = await vault(t);
+  const parent = await service.request('POST', '/api/folders', { name: 'Üst klasör' });
+  const child = await service.request('POST', '/api/folders', { name: 'Alt klasör', parent_id: parent.id });
+  const addSession = (name, folder_id) => service.request('POST', '/api/sessions', {
+    name, folder_id, host: '127.0.0.1', username: 'tester',
+  });
+  const direct = await addSession('Doğrudan', parent.id);
+  const nested = await addSession('Alt klasörde', child.id);
+  const outside = await addSession('Kapsam dışında', null);
+  const rules = [{ id: randomUUID(), expect: 'ready', send: 'echo ready', hidden: false }];
+  const result = await service.request('POST', '/api/sessions/bulk', {
+    ids: [direct.id, nested.id], action: 'update', login_rules: rules, options: { login_rules_enabled: true },
+  });
+  assert.equal(result.count, 2);
+  const sessions = await service.request('GET', '/api/sessions');
+  for (const { id } of [direct, nested]) {
+    const row = sessions.find(session => session.id === id);
+    assert.equal(row.options.login_rules_enabled, true);
+    assert.equal(row.login_rules[0].send, 'echo ready');
+  }
+  assert.deepEqual(sessions.find(row => row.id === outside.id).login_rules, []);
+});

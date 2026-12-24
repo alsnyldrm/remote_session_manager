@@ -1,7 +1,7 @@
 {
   "name": "remote-session-manager",
   "productName": "Remote Session Manager",
-  "version": "1.4.51",
+  "version": "1.4.52",
   "license": "GPL-3.0-only",
   "description": "Windows için yerel, şifreli RDP ve SSH oturum yöneticisi",
   "author": "Remote Session Manager",
